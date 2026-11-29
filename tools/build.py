@@ -5,10 +5,11 @@ orchard runs it as `tools/build.py --version VERSION --output DIRECTORY
 [--platform NAME ... | --platform all] [--arch aarch64|armv7]` in this checkout. A release has one
 root, of one architecture: the selected platforms' (apple-armv7: armv7), else --arch, else aarch64. The loader and base land in out/components/NAME/KEY/, keyed
 by the files they are made from, so a build redoes only what changed.
-orchard supplies m1n1, Pongo, the static tools and every platform's kernel
-from its shared cache; the Alpine artwork is data for orchard's m1n1. The release itself is always assembled anew.
-How orchard got them (built, reused, or downloaded from a nightly) stays in
-out/releases/VERSION.orchard-inputs.json, beside the release.
+orchard's parts (m1n1, Pongo, the static tools, every platform's kernel) come finished as
+--inputs FILE, the document orchard's orchard.inputs writes: orchard build gets the parts orchard.toml
+declares and hands them over (out/releases/VERSION.inputs.json, which also says how each was got), and
+this script never runs the orchard command. The Alpine artwork is data for orchard's m1n1. The release
+itself is always assembled anew.
 """
 import argparse
 import json
@@ -42,8 +43,14 @@ def main():
     parser.add_argument('--arch', choices=sorted(set(snapshot.ARCHITECTURES.values())),
                         help="the root's architecture (default: the selected platforms', else aarch64)")
     parser.add_argument('--orchard', type=Path, help='orchard snapshot (default: ORCHARD_CHECKOUT, then .orchard)')
+    parser.add_argument('--inputs', type=Path, help="orchard's parts, as orchard.inputs writes them (orchard build "
+                        'hands them over)')
     args = parser.parse_args()
     orchard = snapshot.root(args.orchard)
+    if args.inputs is None or not args.inputs.is_file():
+        parser.error("Give orchard's parts as --inputs FILE: orchard build hands them over; by hand, write it with "
+                     "PYTHONPATH=ORCHARD/src python3 -m orchard.inputs, from parts orchard's producers made "
+                     '(orchard docs/distribution-contract.md)')
     if 'all' in args.platform and len(args.platform) > 1:
         parser.error('--platform all builds every platform and combines with no other')
     known = snapshot.platforms(orchard)
@@ -57,8 +64,14 @@ def main():
     arch = architectures.pop() if architectures else 'aarch64'
     if not named and arch != 'aarch64':
         named = sorted(name for name, value in known.items() if value == arch)
-    # Without names, orchard's inputs cover every arm64 platform.
-    selected = [part for name in named for part in ('--platform', name)]
+    # The handed parts cover the platforms named (every arm64 one when none is), of this architecture.
+    resolved = args.inputs.resolve()
+    document = json.loads(resolved.read_text())
+    if (document.get('architecture') == 'arm') != (arch == 'armv7'):
+        parser.error(f'{resolved} holds the parts of another root architecture than {arch}')
+    missing = sorted(set(named) - set(document.get('platforms', {})))
+    if missing:
+        parser.error(f'{resolved} has no parts for {", ".join(missing)}')
 
     if arch == 'aarch64':
         base = snapshot.component('base', INPUTS['base'],
@@ -71,15 +84,11 @@ def main():
                                  lambda path, work: python('boot/build-artwork.py', '--output', path),
                                  artifact='artwork')
     (PROJECT / 'out').mkdir(exist_ok=True)
-    # What orchard supplies finished: kernels, boards, m1n1, Pongo, tools (orchard.inputs). Kept beside the
-    # release, not in it (its paths are this host's): under "produced" it says how orchard got each one.
-    resolved = args.output.parent / f'{args.output.name}.orchard-inputs.json'
-    resolved.parent.mkdir(parents=True, exist_ok=True)
+    # What orchard supplies finished, handed over: kernels, boards, m1n1, Pongo, tools.
     with tempfile.TemporaryDirectory(prefix='.inputs-', dir=PROJECT / 'out') as temporary:
-        snapshot.command(orchard, 'inputs', '--output', resolved, *selected)
         inputs = Path(temporary) / 'public'
         pinned = ['--splash', artwork / 'splash', '--logo', artwork / 'logo.bin']
-        shared = json.loads(resolved.read_text())['shared']
+        shared = document['shared']
         if arch == 'aarch64':
             # orchard's static arm64 tools; an armv7 root has Alpine's packages of them.
             tools = {name: Path(path) for name, path in shared['tools'].items()}
