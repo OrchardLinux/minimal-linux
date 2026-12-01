@@ -101,9 +101,17 @@ def main():
                '--inputs', inputs / 'inputs.json', '--orchard-inputs', resolved, '--orchard', orchard,
                '--version', args.version, '--output', args.output)
     python('audit.py', args.output, '--orchard', orchard)
-    # install.sh: installs the orchard command and runs `orchard install` for the index beside it.
-    python(orchard / 'producers/install_script.py', '--name', 'Minimal Linux', '--index', 'index.toml', '--url', 'install.sh',
-           '--output', Path(args.output) / 'install.sh')
+    # install.sh: tools' one distribution script (terminal: no installer window
+    # here), stamped by tools' stamp.py from its latest release; it installs
+    # orchard, then the index beside it.
+    with tempfile.TemporaryDirectory(prefix='minimal-stamp-') as stamp:
+        tools = 'https://github.com/OrchardLinux/tools/releases/latest/download'
+        for name in ('stamp.py', 'install-template.sh'):
+            subprocess.run(['curl', '-fsSL', '--retry', '3', '--max-time', '60', '-o', str(Path(stamp) / name),
+                            f'{tools}/{name}'], check=True)
+        subprocess.run([sys.executable, '-I', str(Path(stamp) / 'stamp.py'), '--script-only', '--out', str(args.output),
+                        '--name', 'Minimal Linux', '--release', '', '--index', 'index.toml', '--url', 'install.sh'],
+                       check=True)
 
 
 if __name__ == '__main__':

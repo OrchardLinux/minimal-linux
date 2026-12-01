@@ -252,10 +252,15 @@ jobs:
           # One release, both roots: its index pins each root's manifest, the board picks by architecture.
           python -m orchard.image.publish --distro minimal-linux --tag "$TAG" \
             --release-dir out/release --release-dir out/release-armv7 --output out/publication
-          # install.sh: installs the orchard command and runs `orchard install` for this release.
+          # install.sh: tools' one distribution script, stamped for this release (no
+          # installer window here, so the terminal): installs orchard, then this release.
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          python .orchard/producers/install_script.py --name 'Minimal Linux' --index "$base/index.toml" --url "$base/install.sh" \
-            --output out/publication/install.sh
+          tools=https://github.com/OrchardLinux/tools/releases/latest/download
+          mkdir -p out/stamp
+          timeout 60 curl -fsSL --retry 3 -o out/stamp/stamp.py "$tools/stamp.py"
+          timeout 60 curl -fsSL --retry 3 -o out/stamp/install-template.sh "$tools/install-template.sh"
+          python3 -I out/stamp/stamp.py --script-only --out out/publication --name 'Minimal Linux' \
+            --release '' --index "$base/index.toml" --url "$base/install.sh"
           cp out/release/rootfs.json out/release/build-receipt.json out/base/* out/publication/
           cp out/release-armv7/rootfs.json out/publication/rootfs-armv7.json
           cp out/release-armv7/build-receipt.json out/publication/build-receipt-armv7.json
