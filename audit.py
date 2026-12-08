@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Audit the actual root and platform layers without extracting links on the host."""
+"""Audit the actual root and its release manifest without extracting links on the host."""
 import argparse
-import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import struct
@@ -13,6 +12,11 @@ from snapshot import root as orchard_root, sha
 HARDWARE = None  # the orchard snapshot; main() sets it, else orchard_root() finds it
 
 
+# OrchardLinux's apk repository (OrchardLinux/packages), from which the root takes orchard's kernel
+# package and its updates.
+REPOSITORY = b'https://github.com/OrchardLinux/packages/releases/download'
+# The release is only its root: orchard's parts come from the orchard build the user chooses.
+ORCHARDS = {'platforms', 'install_tools', 'pongo', 'm1n1', 'cascadia', 'board_data'}
 # Per root architecture: its ELF class and machine, and the musl loader.
 ARCHITECTURES = {'aarch64': {'class': 2, 'machine': 183, 'loader': 'usr/lib/ld-musl-aarch64.so.1'},
                  'armv7': {'class': 1, 'machine': 40, 'loader': 'usr/lib/ld-musl-armhf.so.1'}}
@@ -43,26 +47,6 @@ def check_elf_pages(data):
     return loads
 
 
-def audit_layer(path, platform, row):
-    """orchard's platform layer: root-owned files under usr/, of this platform and kernel."""
-    files, expanded = {}, 0
-    with tarfile.open(path, 'r:gz') as archive:
-        for member in archive:
-            assert member.isfile() and member.name.startswith('usr/') and member.uid == 0, member.name
-            assert member.name not in files and '..' not in PurePosixPath(member.name).parts
-            files[member.name] = archive.extractfile(member).read()
-            expanded += member.size
-    assert (len(files), expanded) == (row['members'], row['expanded_bytes'])
-    description = json.loads(files['usr/lib/orchard/platform.json'])
-    assert (description['platform'], description['kernel_release']) == (platform, row['kernel_release'])
-    base = f'usr/lib/modules/{row["kernel_release"]}/'
-    assert base + 'vmlinuz' in files and base + 'initrd' in files
-    for line in files['usr/lib/orchard/platform.SHA256SUMS'].decode().splitlines():
-        digest, name = line.split('  ', 1)
-        assert hashlib.sha256(files[name.lstrip('/')]).hexdigest() == digest, name
-    return files, description
-
-
 def audit(directory):
     manifest = tomllib.loads((directory / 'release.toml').read_text())
     assert manifest['schema'] == 2 and manifest['distro'] == 'minimal-linux'
@@ -71,14 +55,10 @@ def audit(directory):
     rootfile = directory / 'rootfs.tar.gz'
     assert rootfile.stat().st_size == record['bytes'] and sha(rootfile) == record['sha256']
     # The checks read the tree the image was made from; orchard.image.root_image made it, and checks it.
-    if arch == 'aarch64':
-        assert 'pongo' in manifest and 'm1n1' in manifest and 'logo' in manifest
-        files = [manifest['logo'], manifest['pongo'], manifest['m1n1']]
-    else:   # a board's Cascadia loader each; no Pongo, m1n1 or logo
-        assert manifest['boot_method'] == 'recovery-autogo' and manifest['cascadia']
-        assert not {'pongo', 'm1n1', 'logo'} & manifest.keys()
-        files = list(manifest['cascadia'].values())
-    for row in (manifest['root'], manifest['root']['map'], *files, manifest['install_tools']):
+    assert manifest['architecture'] == arch and not ORCHARDS & manifest.keys()
+    assert manifest['install']['base'] == 'apk'
+    files = [manifest['logo']] if arch == 'aarch64' else []   # the Alpine mark, drawn by orchard's m1n1
+    for row in (manifest['root'], manifest['root']['map'], *files):
         path = directory / row['file']
         assert path.stat().st_size == row['bytes'] and sha(path) == row['sha256'], row['file']
     entries = {}
@@ -105,6 +85,8 @@ def audit(directory):
     assert entries['usr/sbin/init'][2] == '/bin/busybox'
     assert entries[ARCHITECTURES[arch]['loader']][0].startswith(b'\x7fELF')
     assert entries['etc/apk/arch'][0].strip() == arch.encode()
+    # The installed system keeps getting orchard's kernel package from OrchardLinux's repository.
+    assert REPOSITORY in entries['etc/apk/repositories'][0].splitlines()
     assert 'usr/lib/libc.so.6' not in entries
     assert entries['etc/shadow'][0].startswith(b'root:!:')
     assert 'root/.ssh/authorized_keys' not in entries
@@ -124,18 +106,9 @@ def audit(directory):
     assert 'usr/libexec/minimal-linux/image_policy.py' in entries
     users = [line.split(':') for line in entries['etc/passwd'][0].decode().splitlines()]
     assert [row[0] for row in users if 1000 <= int(row[2]) < 60000] == ['tablet']
-    platforms = {}
-    for name, files in sorted(manifest['platforms'].items()):
-        path = directory / files['layer']['file']
-        assert path.stat().st_size == files['layer']['bytes'] and sha(path) == files['layer']['sha256']
-        layer, description = audit_layer(directory / files['layer']['file'], name, files['layer'])
-        assert sorted(description['boards']) == sorted(files['boards'])
-        # The installer refuses a layer file the root already has.
-        assert not (layer.keys() & {n for n, (data, _, _) in entries.items() if data is not None})
-        platforms[name] = {'boards': sorted(description['boards'])}
     return {'architecture': arch, 'elf_files': elf_files,
             'root_sha256': record['sha256'], 'root_bytes': record['bytes'],
-            'expanded_bytes': size, 'root_members': len(entries), 'platforms': platforms,
+            'expanded_bytes': size, 'root_members': len(entries),
             'elf_16k_compatible_load_segments': elf_loads,
             'signed_regulatory_database_present': True,
             'init': 'BusyBox PID 1 + OpenRC',

@@ -7,12 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       hardware_tag:
-        description: Published orchard release supplying the compiled components
+        description: Published orchard build (release or nightly) supplying its producers and static tools
         required: true
-        default: v0.2.0
-      hardware_run_id:
-        description: Optional exact hardware run supplying first-release components
-        required: false
+        default: nightly
       reuse_base_run_id:
         description: Exact prior run supplying the unchanged Alpine base
         required: false
@@ -24,29 +21,20 @@ permissions:
   actions: read
 env:
   HARDWARE_TAG: ${{ inputs.hardware_tag || 'nightly' }}
-  HARDWARE_ARTIFACT_DIR: ${{ inputs.hardware_run_id != '' && 'out/downloads/hardware' || '' }}
 jobs:
   orchard:
-    # The orchard version this run builds with, resolved once for every job:
-    # nightly becomes the newest nightly-YYYYMMDD-COMMIT, a tag stays as it is.
+    # The orchard build this run makes the root with (its producers and static tools), resolved
+    # once for every job: nightly becomes the newest nightly-YYYYMMDD-COMMIT, a tag stays as it is.
+    # The release carries nothing else of orchard's and links none of its files.
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
     steps:
       - id: resolve
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHOSEN: ${{ inputs.hardware_tag }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           tag="$HARDWARE_TAG"
-          # A release is built on orchard's newest release, never on a nightly:
-          # orchard removes nightlies after 14 days, and the release links its files.
-          if [[ "$REF_TYPE" == tag && -z "$CHOSEN" ]]; then
-            # With the job's token: the anonymous API is rate-limited on runners.
-            tag=$(gh api repos/OrchardLinux/orchard/releases/latest --jq .tag_name)
-          elif [[ "$tag" == nightly ]]; then
-            tag=$(curl -fsSL --retry 3 https://github.com/OrchardLinux/orchard/releases/download/nightly/latest.json |
+          if [[ "$tag" == nightly ]]; then
+            tag=$(timeout 60 curl -fsSL --retry 3 https://github.com/OrchardLinux/orchard/releases/download/nightly/latest.json |
               python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
           fi
           echo "orchard $tag"
@@ -73,7 +61,6 @@ jobs:
         env:
           ORCHARD_REF: main
       - run: .venv/bin/python -m unittest discover -s tests -v
-  # Pongo is not built here: releases ship hardware's one Pongo (quiet/pongo.bin).
   artwork:
     if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     needs: test
@@ -184,23 +171,6 @@ jobs:
           pattern: minimal-*
           path: out/downloads
           merge-multiple: true
-      - name: Await the exact hardware run without rebuilding components
-        if: inputs.hardware_run_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HARDWARE_RUN_ID: ${{ inputs.hardware_run_id }}
-        run: |
-          [[ "$HARDWARE_RUN_ID" =~ ^[0-9]+$ ]]
-          gh run watch "$HARDWARE_RUN_ID" --repo OrchardLinux/orchard --interval 20 --exit-status
-      - name: Reuse verified first-release components
-        if: inputs.hardware_run_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          name: orchard-release-assets
-          path: out/downloads/hardware
-          repository: OrchardLinux/orchard
-          run-id: ${{ inputs.hardware_run_id }}
-          github-token: ${{ github.token }}
       - run: bash ci/dependencies
       - name: Assemble, audit and stage hosted assets
         env:
@@ -214,53 +184,35 @@ jobs:
           VERSION="preview-$RUN_ID"
           TAG="v$VERSION"
           if [[ "$REF_TYPE" == tag ]]; then TAG="$REF_NAME"; VERSION="${TAG#v}"; fi
-          # Every platform's kernel from orchard's bundles; the shared tools are in each.
-          kernels=()
-          for bundle in out/platforms/*/components; do
-            kernels+=(--kernel-dir "$(basename "$(dirname "$bundle")")=$bundle/kernel")
-          done
-          tools=out/platforms/apple-16k/components
-          # orchard's m1n1; the Alpine artwork is its data.
-          python pin_components.py --loader "$tools/quiet/m1n1.bin" --splash out/boot/artwork/splash \
-            --logo out/boot/artwork/logo.bin --pongo "$tools/quiet/pongo.bin" \
-            --busybox "$tools/boot/busybox" --dropbear "$tools/boot/dropbear" \
-            --dropbearkey "$tools/boot/dropbearkey" --wpa-supplicant "$tools/boot/wpa_supplicant" \
-            --wpa-cli "$tools/boot/wpa_cli" --iw "$tools/boot/iw" --output out/inputs
-          # What orchard supplies, from its bundles as they are: nothing is fetched or built.
-          python -m orchard.inputs --output out/orchard-inputs.json "${kernels[@]}" \
-            --m1n1 "$tools/quiet/m1n1.bin" --pongo "$tools/quiet/pongo.bin" --tools "$tools/boot"
-          # A published orchard build's files are linked from the release; a run's own are hosted with it.
-          source=(--orchard-release "$HARDWARE_TAG")
-          if [[ -n "${HARDWARE_ARTIFACT_DIR:-}" && -d "${HARDWARE_ARTIFACT_DIR:-}" ]]; then
-            source=(--orchard-inputs out/orchard-inputs.json)
-          fi
+          # The root's files besides its Alpine base: the artwork, and orchard's static arm64 tools.
+          tools=out/orchard-tools/components/boot
+          python pin_components.py --splash out/boot/artwork/splash --logo out/boot/artwork/logo.bin \
+            --busybox "$tools/busybox" --dropbear "$tools/dropbear" --dropbearkey "$tools/dropbearkey" \
+            --output out/inputs
           python build.py --base out/base/base.tar.gz --base-receipt out/base/base.tar.gz.json \
-            --inputs out/inputs/inputs.json "${source[@]}" --orchard .orchard \
-            --version "$VERSION" --output out/release
+            --inputs out/inputs/inputs.json --orchard .orchard --version "$VERSION" --output out/release
           python audit.py out/release --orchard .orchard
           python -m orchard.manifests --verify-local out/release/index.toml
-          # The 32-bit root, its own release beside it: orchard's 32-bit index (platforms-armv7.toml) from
-          # the same orchard build, and Alpine's tools in place of orchard's static arm64 ones.
+          # The 32-bit root, its own release beside it, with Alpine's tools in place of orchard's arm64 ones.
           tar -xzf out/downloads/alpine-base-armv7.tar.gz -C out
           python pin_components.py --splash out/boot/artwork/splash --logo out/boot/artwork/logo.bin \
             --output out/inputs-armv7
           python build.py --arch armv7 --base out/base-armv7/base.tar.gz \
             --base-receipt out/base-armv7/base.tar.gz.json --inputs out/inputs-armv7/inputs.json \
-            --orchard-release "$HARDWARE_TAG" --orchard .orchard --version "$VERSION" --output out/release-armv7
+            --orchard .orchard --version "$VERSION" --output out/release-armv7
           python audit.py out/release-armv7 --orchard .orchard
           python -m orchard.manifests --verify-local out/release-armv7/index.toml
           # One release, both roots: its index pins each root's manifest, the board picks by architecture.
           python -m orchard.image.publish --distro minimal-linux --tag "$TAG" \
             --release-dir out/release --release-dir out/release-armv7 --output out/publication
-          # install.sh: tools' one distribution script, stamped for this release (no
-          # installer window here, so the terminal): installs orchard, then this release.
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          # install.sh: tools' script for a distribution, for Minimal Linux. It installs
+          # the Orchard app with Minimal Linux chosen (--cli, or no display: in the
+          # terminal, `orchard install minimal-linux`). Nothing is stamped.
           tools=https://github.com/OrchardLinux/tools/releases/latest/download
-          mkdir -p out/stamp
-          timeout 60 curl -fsSL --retry 3 -o out/stamp/stamp.py "$tools/stamp.py"
-          timeout 60 curl -fsSL --retry 3 -o out/stamp/install-template.sh "$tools/install-template.sh"
-          python3 -I out/stamp/stamp.py --script-only --out out/publication --name 'Minimal Linux' \
-            --release '' --index "$base/index.toml" --url "$base/install.sh"
+          timeout 60 curl -fsSL --retry 3 -o out/distribution-install.sh "$tools/distribution-install.sh"
+          sed 's/@SYSTEM@/minimal-linux/' out/distribution-install.sh > out/publication/install.sh
+          grep -q '^SYSTEM=minimal-linux$' out/publication/install.sh
+          sh -n out/publication/install.sh
           cp out/release/rootfs.json out/release/build-receipt.json out/base/* out/publication/
           cp out/release-armv7/rootfs.json out/publication/rootfs-armv7.json
           cp out/release-armv7/build-receipt.json out/publication/build-receipt-armv7.json

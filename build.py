@@ -1,35 +1,29 @@
 #!/usr/bin/env python3
-"""One Alpine/OpenRC release for every platform of one architecture: the root as a block image, its logo, and orchard's files.
+"""One Alpine/OpenRC release of one architecture: the root as a block image, and its logo.
 
-The root holds no kernel; orchard's platform layer brings kernel, initrd, DTBs
-and modules at install, and orchard writes the boot entry. A release has one
-root: aarch64 for orchard's arm64 platforms, armv7 for its 32-bit ones (a
-release of its own, from orchard's 32-bit index).
+The release is only its system. The root holds no kernel: the installer takes
+everything else (kernel, initrd, DTBs, install tools, board data, loaders) from
+the build of orchard the user chooses, and installs the kernel as the root's
+package (linux-orchard-PLATFORM from OrchardLinux/packages), which the root's
+apk keeps updating. A release has one root: aarch64, or armv7 for orchard's
+32-bit boards (a release of its own, published beside it).
 """
 import argparse
 import gzip
-import hashlib
 import io
 import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
-import subprocess
-import sys
 import tarfile
 import tempfile
-import tomllib
 
-from snapshot import command as orchard_command, platforms as orchard_platforms, root as orchard_root, sha
+from snapshot import command as orchard_command, revision as orchard_revision, root as orchard_root, sha
 
 PROJECT = Path(__file__).resolve().parent
 POLICY = PROJECT / 'system/image_policy.py'
-# Per root architecture: orchard's name for it, the index orchard.image.platforms_index writes, and the
-# boot method of its manifest (orchard docs/distribution-contract.md, "32-bit roots").
-ARCHITECTURES = {
-    'aarch64': {'orchard': 'arm64', 'index': 'platforms.toml', 'boot_method': 'checkm8-pongo'},
-    'armv7': {'orchard': 'arm', 'index': 'platforms-armv7.toml', 'boot_method': 'recovery-autogo'},
-}
+# The root architectures a release can have.
+ARCHITECTURES = ('aarch64', 'armv7')
 # An armv7 root has Alpine's udhcpd (busybox-extras) where an arm64 root has orchard's static BusyBox.
 ARMV7_BUSYBOX = 'usr/bin/busybox-extras'
 
@@ -181,16 +175,15 @@ def receipt(path):
     return {'file': path.name, 'bytes': path.stat().st_size, 'sha256': sha(path)}
 
 
-def manifests(output, version, root, offered, orchard, arch='aarch64'):
-    """release.toml (orchard's schema 2, every platform of the root's architecture) and the index that pins it.
+def manifests(output, version, root, arch='aarch64'):
+    """release.toml (orchard's schema 2): the root, how to install it, the logo; and the index that pins it.
 
-    ROOT is orchard.image.root_image's table, OFFERED orchard's index of the architecture beside it.
+    ROOT is orchard.image.root_image's table. Platforms, install tools and loaders are not in it: the
+    installer takes them from the orchard build the user chooses.
     """
-    boot_method = ARCHITECTURES[arch]['boot_method']
     document = ('schema = 2\nkind = "orchard.install"\ndistro = "minimal-linux"\n'
                 'name = "Minimal Alpine"\nversion = ' + json.dumps(version) + '\n'
-                'boot_method = ' + json.dumps(boot_method) + '\nmin_orchard = "0.2.0"\nprotocol = 1\n')
-    document += table('orchard', orchard)
+                'architecture = ' + json.dumps(arch) + '\n')
     # The one regular user gets its password at install; no lock screen, so no PIN.
     # The ready file is minimal-ready's, once services and the splash are done.
     # base: the root's package manager, which installs orchard's kernel as its package.
@@ -201,19 +194,6 @@ def manifests(output, version, root, offered, orchard, arch='aarch64'):
     document += table('root.map', root['map'])
     if arch == 'aarch64':
         document += table('logo', receipt(output / 'logo.bin'))  # the Alpine mark, drawn by orchard's m1n1
-        document += table('pongo', offered['loaders']['pongo']) + table('m1n1', offered['loaders']['m1n1'])
-    else:
-        # A 32-bit release names each board's Cascadia loader; it has no Pongo, m1n1 or logo.
-        for board, row in sorted(offered['loaders']['cascadia'].items()):
-            document += table(f'cascadia.{board}', row)
-    document += table('install_tools', offered['install_tools'])
-    if 'board_data' in offered:     # orchard's board data, for installers that read only the release
-        document += table('board_data', offered['board_data'])
-    for name, layer in sorted(offered['platforms'].items()):
-        document += f'\n[platforms.{name}]\nboards = {json.dumps(layer["boards"])}\n'
-        # The 32-bit index says each layer's architecture; the release is of one architecture and doesn't.
-        document += table(f'platforms.{name}.layer', {key: value for key, value in layer.items()
-                                                      if key not in ('boards', 'architecture')})
     path = output / 'release.toml'
     path.write_text(document)
     (output / 'index.toml').write_text('schema = 2\nkind = "orchard.index"\ndistro = "minimal-linux"\n'
@@ -226,48 +206,27 @@ def main():
     for name in ('base', 'base-receipt', 'inputs', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--version', required=True)
-    parser.add_argument('--arch', choices=sorted(ARCHITECTURES), default='aarch64', help="the root's architecture")
-    parser.add_argument('--platform', action='append', default=[],
-                        help='with --orchard-release: only this platform; repeat (default: every one of --arch)')
+    parser.add_argument('--arch', choices=ARCHITECTURES, default='aarch64', help="the root's architecture")
     parser.add_argument('--orchard', type=Path, help='orchard snapshot (default: ORCHARD_CHECKOUT, then .orchard)')
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument('--orchard-release', metavar='TAG', help="take orchard's files finished from this build")
-    source.add_argument('--orchard-inputs', type=Path, help="orchard's inputs for this build (orchard.inputs)")
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
         parser.error('Choose a new output directory')
     orchard = orchard_root(args.orchard)
-    known = orchard_platforms(orchard)
-    selected = args.platform or ([] if args.arch == 'aarch64' else
-                                 sorted(name for name, arch in known.items() if arch == args.arch))
     components, inputs = verify_inputs(args.inputs)
-    resolved = json.loads(args.orchard_inputs.read_text()) if args.orchard_inputs else None
-    for name in (*selected, *(resolved['platforms'] if resolved else ())):
-        if known.get(name) != args.arch:
-            parser.error(f'{name} is not a platform of the {args.arch} root')
-    revision = resolved['orchard'] if resolved else None
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.minimal-build-', dir=args.output.parent) as temp:
         output = Path(temp) / 'release'
         output.mkdir()
         root_archive(args.base, args.base_receipt, components, output, args.version, orchard, args.arch)
-        # --architecture only for 32-bit: the arm64 index is the default (and older orchards lack the option).
-        source = (('--release', args.orchard_release,
-                   *(('--architecture', ARCHITECTURES[args.arch]['orchard']) if args.arch != 'aarch64' else ()),
-                   *(part for name in selected for part in ('--platform', name)))
-                  if args.orchard_release else ('--inputs', args.orchard_inputs))
-        orchard_command(orchard, 'image.platforms_index', output, *source, stdout=subprocess.DEVNULL)
-        offered = tomllib.loads((output / ARCHITECTURES[args.arch]['index']).read_text())
-        revision = revision or {'commit': offered['commit'], 'modified': False}
         orchard_command(orchard, 'image.root_image', output / 'rootfs.tar.gz', '--output', output)
         root = json.loads((output / 'root-image.json').read_text())
         if args.arch == 'aarch64':
             shutil.copyfile(components['logo'], output / 'logo.bin')
-        manifests(output, args.version, root, offered, revision, args.arch)
+        manifests(output, args.version, root, args.arch)
         public_inputs = {**inputs, 'files': {name: {k: v for k, v in row.items() if k != 'path'}
                                              for name, row in inputs['files'].items()}}
         (output / 'build-receipt.json').write_text(json.dumps({'distro': 'minimal-linux',
-            'version': args.version, 'architecture': args.arch, 'orchard': revision, 'platforms': offered['platforms'],
+            'version': args.version, 'architecture': args.arch, 'orchard': orchard_revision(orchard),
             'base': json.loads(args.base_receipt.read_text()), 'inputs': public_inputs,
             'physical_device_operations_performed': False, 'hardware_validated': False}, indent=2) + '\n')
         shutil.rmtree(output / '.work', ignore_errors=True)

@@ -19,7 +19,7 @@ class Components(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / 'source').mkdir()
         self.args = [sys.executable, str(PROJECT / 'pin_components.py')]
-        for role in ('loader', 'splash', 'logo', 'pongo', 'busybox', 'dropbear', 'dropbearkey', 'wpa-supplicant', 'wpa-cli', 'iw'):
+        for role in ('splash', 'logo', 'busybox', 'dropbear', 'dropbearkey'):
             p = self.root / 'source' / role
             p.write_bytes(role.encode())
             self.args += ['--' + role, str(p)]
@@ -33,18 +33,26 @@ class Components(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = self.root / 'copied/inputs.json'
         files, record = build.verify_inputs(receipt)
-        original = self.root / 'source/loader'
+        original = self.root / 'source/busybox'
         original.write_bytes(b'changed after pinning')
-        self.assertEqual(files['loader'].read_bytes(), b'loader')
-        files['loader'].write_bytes(b'tampered')
+        self.assertEqual(files['busybox'].read_bytes(), b'busybox')
+        files['busybox'].write_bytes(b'tampered')
         with self.assertRaises(ValueError):
             build.verify_inputs(receipt)
 
     def test_rejects_symlink_inputs(self):
-        p = self.root / 'source/loader'
+        p = self.root / 'source/busybox'
         p.unlink()
-        p.symlink_to('pongo')
+        p.symlink_to('dropbear')
         self.assertNotEqual(self.run_pin().returncode, 0)
+        self.assertFalse((self.root / 'copied').exists())
+
+    def test_orchards_boot_chain_is_not_pinned(self):
+        """The release carries no m1n1 or Pongo: the installer takes them from the chosen orchard build."""
+        loader = self.root / 'source/m1n1'
+        loader.write_bytes(b'm1n1')
+        result = subprocess.run([*self.args[:-2], '--loader', str(loader), *self.args[-2:]], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / 'copied').exists())
 
     def test_refuses_overwriting_existing_output(self):

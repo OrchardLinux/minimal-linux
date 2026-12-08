@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# Install orchard (main for tests, the pinned release for builds) and its verified component bundles.
+# Install orchard (main for tests, the pinned build for release builds) and the one part of it the
+# root carries: its static arm64 tools (BusyBox for udhcpd, Dropbear), verified. The release is only
+# its root; the installer takes the kernel, boards, loaders and install tools from the orchard build
+# the user chooses.
 set -euo pipefail
-: "${HARDWARE_TAG:?Set HARDWARE_TAG to the immutable orchard release with the components}"
-# A release (vMAJOR.MINOR.PATCH), a nightly (nightly-YYYYMMDD-COMMIT), or
-# nightly: the newest one, resolved once here so that orchard's tools and its
-# components come from the same nightly for the whole build.
+: "${HARDWARE_TAG:?Set HARDWARE_TAG to the immutable orchard build with the static tools}"
+# A release (vMAJOR.MINOR.PATCH), a dev build (dev-YYYYMMDD.HHMM: what
+# orchard's nightly pointer names since its dev builds), a nightly
+# (nightly-YYYYMMDD-COMMIT), or
+# nightly: the newest one, resolved once here so that orchard's producers and
+# its tools come from the same nightly for the whole build.
 if [[ "$HARDWARE_TAG" == nightly ]]; then
-  HARDWARE_TAG=$(curl -fsSL --retry 3 https://github.com/OrchardLinux/orchard/releases/download/nightly/latest.json |
+  HARDWARE_TAG=$(curl -fsSL --retry 3 --max-time 60 https://github.com/OrchardLinux/orchard/releases/download/nightly/latest.json |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
   echo "nightly is $HARDWARE_TAG"
 fi
-[[ "$HARDWARE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$HARDWARE_TAG" =~ ^nightly-[0-9]{8}-[0-9a-f]{12}$ ]] || {
-  echo 'The component release tag must be vMAJOR.MINOR.PATCH, nightly-YYYYMMDD-COMMIT or nightly' >&2; exit 2;
+[[ "$HARDWARE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$HARDWARE_TAG" =~ ^nightly-[0-9]{8}-[0-9a-f]{12}$ || "$HARDWARE_TAG" =~ ^dev-[0-9]{8}\.[0-9]{4}$ ]] || {
+  echo 'The orchard build tag must be vMAJOR.MINOR.PATCH, dev-YYYYMMDD.HHMM, nightly-YYYYMMDD-COMMIT or nightly' >&2; exit 2;
 }
-# A build uses the orchard release it pins whole: its tools (loader, platform
-# layer, defaults, recovery) and its compiled components come from the same
-# tag. Tests set ORCHARD_REF=main. The release receipt records the commit.
+# A build uses the orchard build it pins whole: its producers (root image,
+# recovery's capture-adt) and its static tools come from the same tag. Tests
+# set ORCHARD_REF=main. The build receipt records the commit.
 ref=${ORCHARD_REF:-$HARDWARE_TAG}
 if [[ ! -f .orchard/pyproject.toml ]]; then
   git clone --quiet --depth 1 --branch "$ref" https://github.com/OrchardLinux/orchard.git .orchard
@@ -27,23 +32,11 @@ python3 -m venv .venv
 .venv/bin/python -m pip check
 if [[ "${1:-}" == --tools-only ]]; then exit 0; fi
 [[ $# == 0 ]] || { echo 'Usage: ci/dependencies [--tools-only]' >&2; exit 2; }
-mkdir -p out/downloads
-# One component bundle per platform: its kernel, modules and DTBs, and the shared tools.
-platforms=$(.venv/bin/python -c 'from orchard.image.platform import platforms; print(*platforms())')
+# orchard's tool components: its static tools (components/boot/), checked against its SHA256SUMS.
+mkdir -p out/downloads out/orchard-tools
 base="https://github.com/OrchardLinux/orchard/releases/download/$HARDWARE_TAG"
-if [[ -n "${HARDWARE_ARTIFACT_DIR:-}" ]]; then
-  cp "$HARDWARE_ARTIFACT_DIR/SHA256SUMS" out/downloads/
-else
-  curl -fL --retry 3 "$base/SHA256SUMS" -o out/downloads/SHA256SUMS
-fi
-for platform in $platforms; do
-  bundle="$platform-components.tar.gz"
-  if [[ -n "${HARDWARE_ARTIFACT_DIR:-}" ]]; then
-    cp "$HARDWARE_ARTIFACT_DIR/$bundle" out/downloads/
-  else
-    curl -fL --retry 3 "$base/$bundle" -o "out/downloads/$bundle"
-  fi
-  (cd out/downloads && grep -E " (\./)?$bundle\$" SHA256SUMS | sha256sum --check --strict)
-  mkdir -p "out/platforms/$platform"
-  tar -xzf "out/downloads/$bundle" -C "out/platforms/$platform"
-done
+bundle=tool-components.tar.gz
+curl -fL --retry 3 --max-time 300 "$base/SHA256SUMS" -o out/downloads/SHA256SUMS
+curl -fL --retry 3 --max-time 300 "$base/$bundle" -o "out/downloads/$bundle"
+(cd out/downloads && grep -E " (\./)?$bundle\$" SHA256SUMS | sha256sum --check --strict)
+tar -xzf "out/downloads/$bundle" -C out/orchard-tools

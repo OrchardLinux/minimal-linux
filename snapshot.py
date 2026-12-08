@@ -51,6 +51,16 @@ def platforms(snapshot):
     return result
 
 
+def revision(snapshot):
+    """{commit, modified} of the snapshot when it is a git checkout (as CI's .orchard is), else None."""
+    def git(*argv):
+        return subprocess.run(['git', '-C', str(snapshot), *argv], capture_output=True, text=True, timeout=30)
+    head = git('rev-parse', 'HEAD')
+    if head.returncode != 0 or not re.fullmatch(r'[0-9a-f]{40}', head.stdout.strip()):
+        return None
+    return {'commit': head.stdout.strip(), 'modified': bool(git('status', '--porcelain').stdout.strip())}
+
+
 def sha(path):
     digest = hashlib.sha256()
     with Path(path).open('rb') as stream:
