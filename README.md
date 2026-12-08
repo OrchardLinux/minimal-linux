@@ -2,7 +2,7 @@
 
 A small Alpine-based Linux image for Apple devices, demonstrating the Orchard release format without a desktop or systemd requirement.
 
-A release covers every device orchard describes for its architecture: one root image, and orchard's kernel, device trees and modules per platform. 64-bit devices take the arm64 release, Apple's 32-bit devices (apple-armv7) an armv7 release of the same system. How well a device works is orchard's device data, which the installer shows; today the iPad 6 Wi-Fi (`iPad7,5`, J71b) is supported, the others are experimental. Boot is tethered and requires a host computer. The installer sets the password of its one user, `tablet`; the console on tty1 and the USB serial console take it.
+A release is only the system: one root image per architecture. The installer takes everything else (kernel, device trees, modules, install tools, loaders) from the build of orchard you choose, and installs the kernel as the Alpine package `linux-orchard-PLATFORM` from [OrchardLinux's package repository](https://github.com/OrchardLinux/packages), which the root lists in `/etc/apk/repositories`; the installed system keeps getting kernel updates from there. 64-bit devices take the arm64 root, Apple's 32-bit devices (apple-armv7) an armv7 root of the same system. How well a device works is orchard's device data, which the installer shows; today the iPad 6 Wi-Fi (`iPad7,5`, J71b) is supported, the others are experimental. Boot is tethered and requires a host computer. The installer sets the password of its one user, `tablet`; the console on tty1 and the USB serial console take it.
 
 ## Local development
 
@@ -10,23 +10,23 @@ This repository is a distribution on top of
 [orchard](https://github.com/OrchardLinux/orchard), which holds the hardware support
 and the `orchard` tool. Put orchard's launcher on your PATH once (see its
 [README](https://github.com/OrchardLinux/orchard#develop)); it runs orchard's newest
-nightly, whose kernels, m1n1, Pongo and tools this build then takes as they are.
+nightly, whose static tools this build then takes as they are.
 To build against your own orchard checkout, run that checkout's launcher
 (`../orchard-mine/bin/orchard build`). A gitignored `orchard.local.toml` may hold
 `device = "j71b"` for your board. Run this repository's producers and tests in
 that orchard's environment:
 
 ```sh
-orchard build        # the loader and base if they changed, then a release in out/releases/dev-DATE-TIME
+orchard build        # the artwork and base if they changed, then a release in out/releases/dev-DATE-TIME
 orchard run          # build, then start that release's recovery on the attached device, from RAM
 orchard install      # install the last build
 orchard python -m unittest discover -s tests
 ```
 
 `orchard.toml` (its `[release]` table) makes this checkout an orchard distribution; `orchard build` runs
-`tools/build.py`, which keeps the loader and base in `out/components/` and rebuilds
-them only when their files change. orchard brings Pongo, the static tools and the
-kernels.
+`tools/build.py`, which keeps the artwork and base in `out/components/` and rebuilds
+them only when their files change. orchard brings the static tools the arm64 root
+carries (BusyBox for udhcpd, Dropbear); the installer brings the kernel and the rest.
 
 RAM experiments and device bring-up happen in orchard itself, with its
 [examples](https://github.com/OrchardLinux/orchard/tree/main/examples). This
@@ -34,7 +34,7 @@ repository builds the Alpine image; its assembly is documented below.
 
 ## Build and validate
 
-Follow [BUILD.md](BUILD.md) to set up a repository-local environment, build public components, assemble a coherent root/recovery release and run isolated tests. [Boot presentation](boot/README.md) describes the Alpine artwork, data for orchard's m1n1.
+Follow [BUILD.md](BUILD.md) to set up a repository-local environment, build public components, assemble a release and run isolated tests. [Boot presentation](boot/README.md) describes the Alpine artwork, data for orchard's m1n1.
 
 Distro builds use the orchard checkout `orchard` runs and explicit component artifacts. Private firmware, calibration, device identity and diagnostic keys are not included in public images.
 

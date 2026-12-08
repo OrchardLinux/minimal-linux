@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Pin the public components shared by every platform: orchard's m1n1 and Pongo, the artwork, static tools.
+"""Pin the files the root is made with besides its Alpine base: the artwork and orchard's static tools.
 
-Kernels are not pinned here: build.py takes every platform's kernel from
-orchard's cache, or from --kernel-dir. This records operator-selected inputs,
-not a signature/trust verification service. Verify their supplied
-provenance/receipts before selecting them.
+Nothing of orchard's boot chain (kernels, m1n1, Pongo, loaders) is pinned: the
+release doesn't carry it. This records operator-selected inputs, not a
+signature/trust verification service. Verify their supplied provenance/receipts
+before selecting them.
 """
 import argparse
 import json
@@ -16,8 +16,9 @@ import tempfile
 from snapshot import sha
 
 REQUIRED = ('splash', 'logo')
-# orchard's m1n1, Pongo and static arm64 tools: an arm64 root's; an armv7 root has Alpine's tools.
-ORCHARD = ('loader', 'pongo', 'busybox', 'dropbear', 'dropbearkey', 'wpa-supplicant', 'wpa-cli', 'iw')
+# orchard's static arm64 tools the arm64 root carries (udhcpd's BusyBox, session SSH); an armv7
+# root has Alpine's packages of them.
+ORCHARD = ('busybox', 'dropbear', 'dropbearkey')
 ROLES = (*REQUIRED, *ORCHARD)
 
 

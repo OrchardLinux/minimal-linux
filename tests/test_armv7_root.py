@@ -1,4 +1,4 @@
-"""The armv7 root: built by arm64 tools only, released on its own from orchard's 32-bit index. No builds."""
+"""The armv7 root: built by arm64 tools only, released on its own beside the arm64 root. No builds."""
 import gzip
 import importlib.util
 import io
@@ -65,6 +65,19 @@ class Recipe(unittest.TestCase):
         self.assertLessEqual({'dropbear', 'busybox-extras'}, packages('system/armv7/install-base'))
 
 
+    def test_both_roots_list_orchards_apk_repository(self):
+        """The installed system keeps getting orchard's kernel package; the build itself uses only Alpine's."""
+        line = 'echo ' + audit.REPOSITORY.decode() + ' >> '
+        for path, target in (('system/install-base', '/etc/apk/repositories'),
+                             ('system/armv7/install-base', '"$root/etc/apk/repositories"')):
+            with self.subTest(recipe=path):
+                recipe = (PROJECT / path).read_text()
+                self.assertIn(line + target + '\n', recipe)
+                # Added after the last package is installed: no build step reads the unsigned index.
+                after = recipe.split(line, 1)[1]
+                self.assertNotRegex(after, r'\bapk (add|update|upgrade|del)\b')
+
+
 class Selection(unittest.TestCase):
     def test_platform_descriptors_name_the_architecture(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -80,16 +93,16 @@ class Selection(unittest.TestCase):
     def test_pinning_without_orchards_arm64_tools(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ('splash', 'logo', 'loader'):
+            for name in ('splash', 'logo', 'busybox'):
                 (root / name).write_bytes(name.encode())
             command = [sys.executable, str(PROJECT / 'pin_components.py'), '--splash', root / 'splash',
                        '--logo', root / 'logo']
             result = subprocess.run([*map(str, command), '--output', str(root / 'out')], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(sorted(json.loads((root / 'out/inputs.json').read_text())['files']), ['logo', 'splash'])
-            partial = subprocess.run([*map(str, command), '--loader', str(root / 'loader'),
+            partial = subprocess.run([*map(str, command), '--busybox', str(root / 'busybox'),
                                       '--output', str(root / 'other')], capture_output=True, text=True)
-            self.assertNotEqual(partial.returncode, 0)
+            self.assertNotEqual(partial.returncode, 0, "orchard's tools come all together or not at all")
 
 
 class Root(unittest.TestCase):
@@ -141,31 +154,20 @@ class Root(unittest.TestCase):
 
 
 class Manifest(unittest.TestCase):
-    def test_loaders_and_boards_come_from_the_32_bit_index(self):
+    def test_the_32_bit_release_is_only_its_root(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
-            for name in ('root.blocks.zst', 'root.map.json', 'cascadia-p105.bin', 'install-tools-armv7.tar.gz',
-                         'platform-apple-armv7.tar.gz'):
+            for name in ('root.blocks.zst', 'root.map.json'):
                 (source / name).write_bytes(name.encode())
             root = {**build.receipt(source / 'root.blocks.zst'), 'compression': 'zstd', 'format': 'blocks',
                     'expanded_bytes': 100, 'members': 3, 'map': build.receipt(source / 'root.map.json')}
-            # orchard's platforms-armv7.toml: a Cascadia loader per board.
-            offered = {'architecture': 'arm', 'loaders': {'cascadia': {'p105': build.receipt(source / 'cascadia-p105.bin')}},
-                       'install_tools': build.receipt(source / 'install-tools-armv7.tar.gz'),
-                       'platforms': {'apple-armv7': {**build.receipt(source / 'platform-apple-armv7.tar.gz'),
-                                                     'compression': 'gzip', 'expanded_bytes': 10, 'members': 2,
-                                                     'kernel_release': '6.12-armv7', 'boards': ['p105'],
-                                                     'architecture': 'arm'}}}
-            manifest = tomllib.loads(build.manifests(source, '1', root, offered,
-                                                     {'commit': 'c' * 40, 'modified': False}, 'armv7').read_text())
-            self.assertEqual(manifest['boot_method'], 'recovery-autogo')
-            self.assertEqual(manifest['cascadia']['p105']['file'], 'cascadia-p105.bin')
-            self.assertNotIn('logo', manifest)
-            self.assertNotIn('pongo', manifest)
-            self.assertNotIn('m1n1', manifest)
-            self.assertEqual(manifest['platforms']['apple-armv7']['boards'], ['p105'])
+            manifest = tomllib.loads(build.manifests(source, '1', root, 'armv7').read_text())
+            self.assertEqual(manifest['architecture'], 'armv7')
             self.assertEqual(manifest['root']['file'], 'root.blocks.zst')
-            self.assertNotIn('architecture', manifest['platforms']['apple-armv7']['layer'])
+            # The installer takes the loaders, layers and install tools from the chosen orchard build;
+            # m1n1 draws no logo on a 32-bit board.
+            self.assertFalse(audit.ORCHARDS & manifest.keys())
+            self.assertNotIn('logo', manifest)
             validate(manifest, schema=True)
 
 

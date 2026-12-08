@@ -16,7 +16,7 @@ Requires Python, `rsvg-convert` and ImageMagick; no m1n1 or C toolchain.
 python boot/build-artwork.py --output out/artwork   # out/artwork/splash, out/artwork/logo.bin
 ```
 
-Each output directory must be new. `tools/build.py` (the `orchard build` entry) runs it as a keyed component and pins the result with orchard's m1n1 and Pongo (`pin_components.py`).
+Each output directory must be new. `tools/build.py` (the `orchard build` entry) runs it as a keyed component and pins the result (`pin_components.py`); the release carries `logo.bin` as its `logo`, which the installer hands to orchard's m1n1.
 
 ## Readiness clear
 
