@@ -49,8 +49,7 @@ Linux chosen (`sh -s -- --cli`: in the terminal, `orchard install minimal-linux`
 curl -fsSL https://github.com/OrchardLinux/minimal-linux/releases/latest/download/install.sh | sh
 ```
 
-A local build has the same script next to it (`sh out/releases/VERSION/install.sh`),
-or install it with your orchard checkout:
+Install a local build with the orchard command:
 
 ```sh
 orchard install                                          # the last orchard build
