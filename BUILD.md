@@ -77,11 +77,6 @@ python3 build.py --base out/base/base.tar.gz --base-receipt out/base/base.tar.gz
   --version YOUR_NEW_VERSION --output out/releases/YOUR_NEW_VERSION
 python3 audit.py out/releases/YOUR_NEW_VERSION --orchard "$ORCHARD"
 python3 -m orchard.manifests --verify-local out/releases/YOUR_NEW_VERSION/index.toml
-# install.sh: tools' distribution script, stamped by stamp.py from the latest tools release
-tools=https://github.com/OrchardLinux/tools/releases/latest/download
-curl -fsSLO "$tools/stamp.py" && curl -fsSLO "$tools/install-template.sh"
-python3 -I stamp.py --script-only --out out/releases/YOUR_NEW_VERSION --name 'Minimal Linux' \
-  --release '' --index index.toml --url install.sh
 ```
 
 `orchard.inputs` takes the nightly's tools when they were built from the
