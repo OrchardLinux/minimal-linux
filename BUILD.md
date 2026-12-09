@@ -4,7 +4,7 @@
 
 `.github/workflows/build.yml` runs unit tests on pull requests and `main`. Version tags (`v*`) and manual dispatches build the image: macOS renders the boot artwork, and Linux ARM64 extracts the digest-pinned Alpine OCI base with `skopeo`/`umoci` and runs `system/install-base` in a native chroot. This is the same install recipe used by the local Containerfile, without Podman or a container daemon. A second base job on the same runner builds the armv7 base (`build_base.py --arch armv7`, see [32-bit](#32-bit-armv7)), and assembly builds the armv7 root as a release of its own; `orchard.image.publish` then publishes both roots as one release, whose `index.toml` pins the aarch64 manifest as `[release]` and the armv7 one as `[releases.armv7]` (`release-armv7.toml`, `root-armv7.blocks.zst`, `rootfs-armv7.json`, `build-receipt-armv7.json`, `base-armv7.tar.gz`). The installer picks the root of the attached board's architecture.
 
-A release is only its roots: no platform layers, install tools, board data, Pongo, m1n1 or Cascadia loaders. The installer takes those from the orchard build the user chooses, and installs the kernel as the root's apk package (`linux-orchard-PLATFORM`, from OrchardLinux/packages, which both roots list in `/etc/apk/repositories`). The build uses one orchard build (`hardware_tag` in a manual dispatch, else the newest nightly) for its producers and the static arm64 tools the arm64 root carries: `ci/dependencies` checks out that orchard (tests: `main`, or `ORCHARD_REF`) and verifies and unpacks its `tool-components.tar.gz`. The build receipt records the exact orchard commit.
+A release is only its roots: no platform layers, install tools, board data, Pongo, m1n1 or Cascadia loaders. The installer takes those from the orchard build the user chooses, and installs the kernel as the root's apk package (`linux-orchard-PLATFORM`, from OrchardLinux/packages, which both roots list in `/etc/apk/repositories`). The build uses one orchard build (`hardware_tag` in a manual dispatch, else the newest dev build) for its producers and the static arm64 tools the arm64 root carries: `ci/dependencies` checks out that orchard (tests: `main`, or `ORCHARD_REF`) and verifies and unpacks its `tool-components.tar.gz`. The build receipt records the exact orchard commit.
 
 Assembly runs the same producers, auditor and CLI resolution as below, then rewrites artifact references to immutable release URLs. Version tags create **draft** releases; manual runs only upload seven-day workflow artifacts. Assets include the base, root/build receipts, source archives and checksums for subsequent shared-launcher builds. Follow the [release order](https://github.com/OrchardLinux/orchard/blob/main/docs/ci.md); building is not physical-device qualification.
 
@@ -48,7 +48,7 @@ orchard --version
 ```
 
 `orchard` comes from orchard's launcher on your PATH and runs orchard's newest
-nightly (`ORCHARD_VERSION` pins one); an orchard checkout's own `bin/orchard` runs
+dev build (`ORCHARD_VERSION` pins one); an orchard checkout's own `bin/orchard` runs
 that checkout. Run this repository's producers with `orchard python ...`, which
 uses that orchard's environment. Container package
 downloads remain separate from the IPSW/device-firmware cache. Full Alpine image
@@ -84,7 +84,7 @@ python3 -I stamp.py --script-only --out out/releases/YOUR_NEW_VERSION --name 'Mi
   --release '' --index index.toml --url install.sh
 ```
 
-`orchard.inputs` takes the nightly's tools when they were built from the
+`orchard.inputs` takes the dev build's tools when they were built from the
 snapshot's files, and builds them otherwise; CI takes them from orchard's
 `tool-components.tar.gz` as they are. `pin_components.py` records the selected
 inputs' hashes; it is not a signature or trust service.

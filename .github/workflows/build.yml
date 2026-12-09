@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       hardware_tag:
-        description: Published orchard build (release or nightly) supplying its producers and static tools
+        description: Published orchard build (release, dev build or dev, the newest) supplying its producers and static tools
         required: true
-        default: nightly
+        default: dev
       reuse_base_run_id:
         description: Exact prior run supplying the unchanged Alpine base
         required: false
@@ -20,11 +20,11 @@ permissions:
   contents: read
   actions: read
 env:
-  HARDWARE_TAG: ${{ inputs.hardware_tag || 'nightly' }}
+  HARDWARE_TAG: ${{ inputs.hardware_tag || 'dev' }}
 jobs:
   orchard:
     # The orchard build this run makes the root with (its producers and static tools), resolved
-    # once for every job: nightly becomes the newest nightly-YYYYMMDD-COMMIT, a tag stays as it is.
+    # once for every job: dev becomes the newest dev-YYYYMMDD.HHMM, a tag stays as it is.
     # The release carries nothing else of orchard's and links none of its files.
     runs-on: ubuntu-24.04
     outputs:
@@ -33,8 +33,8 @@ jobs:
       - id: resolve
         run: |
           tag="$HARDWARE_TAG"
-          if [[ "$tag" == nightly ]]; then
-            tag=$(timeout 60 curl -fsSL --retry 3 https://github.com/OrchardLinux/orchard/releases/download/nightly/latest.json |
+          if [[ "$tag" == dev ]]; then
+            tag=$(timeout 60 curl -fsSL --retry 3 https://github.com/OrchardLinux/orchard/releases/download/dev/latest.json |
               python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
           fi
           echo "orchard $tag"

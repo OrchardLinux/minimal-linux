@@ -10,7 +10,7 @@ This repository is a distribution on top of
 [orchard](https://github.com/OrchardLinux/orchard), which holds the hardware support
 and the `orchard` tool. Put orchard's launcher on your PATH once (see its
 [README](https://github.com/OrchardLinux/orchard#develop)); it runs orchard's newest
-nightly, whose static tools this build then takes as they are.
+dev build, whose static tools this build then takes as they are.
 To build against your own orchard checkout, run that checkout's launcher
 (`../orchard-mine/bin/orchard build`). A gitignored `orchard.local.toml` may hold
 `device = "j71b"` for your board. Run this repository's producers and tests in
