@@ -5,18 +5,16 @@
 # the user chooses.
 set -euo pipefail
 : "${HARDWARE_TAG:?Set HARDWARE_TAG to the immutable orchard build with the static tools}"
-# A release (vMAJOR.MINOR.PATCH), a dev build (dev-YYYYMMDD.HHMM: what
-# orchard's nightly pointer names since its dev builds), a nightly
-# (nightly-YYYYMMDD-COMMIT), or
-# nightly: the newest one, resolved once here so that orchard's producers and
-# its tools come from the same nightly for the whole build.
-if [[ "$HARDWARE_TAG" == nightly ]]; then
-  HARDWARE_TAG=$(curl -fsSL --retry 3 --max-time 60 https://github.com/OrchardLinux/orchard/releases/download/nightly/latest.json |
+# A release (vMAJOR.MINOR.PATCH), a dev build (dev-YYYYMMDD.HHMM), or dev:
+# the newest one, resolved once here so that orchard's producers and its
+# tools come from the same build for the whole build.
+if [[ "$HARDWARE_TAG" == dev ]]; then
+  HARDWARE_TAG=$(curl -fsSL --retry 3 --max-time 60 https://github.com/OrchardLinux/orchard/releases/download/dev/latest.json |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
-  echo "nightly is $HARDWARE_TAG"
+  echo "dev is $HARDWARE_TAG"
 fi
-[[ "$HARDWARE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$HARDWARE_TAG" =~ ^nightly-[0-9]{8}-[0-9a-f]{12}$ || "$HARDWARE_TAG" =~ ^dev-[0-9]{8}\.[0-9]{4}$ ]] || {
-  echo 'The orchard build tag must be vMAJOR.MINOR.PATCH, dev-YYYYMMDD.HHMM, nightly-YYYYMMDD-COMMIT or nightly' >&2; exit 2;
+[[ "$HARDWARE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$HARDWARE_TAG" =~ ^dev-[0-9]{8}\.[0-9]{4}$ ]] || {
+  echo 'The orchard build tag must be vMAJOR.MINOR.PATCH, dev-YYYYMMDD.HHMM or dev' >&2; exit 2;
 }
 # A build uses the orchard build it pins whole: its producers (root image,
 # recovery's capture-adt) and its static tools come from the same tag. Tests
