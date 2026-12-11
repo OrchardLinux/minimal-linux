@@ -15,6 +15,8 @@ HARDWARE = None  # the orchard snapshot; main() sets it, else orchard_root() fin
 # OrchardLinux's apk repository (OrchardLinux/packages), from which the root takes orchard's kernel
 # package and its updates.
 REPOSITORY = b'https://github.com/OrchardLinux/packages/releases/download'
+# Its apk key (OrchardLinux/packages keys/), from system/overlay.
+REPOSITORY_KEY = 'etc/apk/keys/orchardlinux-packages-6b1bb147.rsa.pub'
 # The release is only its root: orchard's parts come from the orchard build the user chooses.
 ORCHARDS = {'platforms', 'install_tools', 'pongo', 'm1n1', 'cascadia', 'board_data'}
 # Per root architecture: its ELF class and machine, and the musl loader.
@@ -87,6 +89,8 @@ def audit(directory):
     assert entries['etc/apk/arch'][0].strip() == arch.encode()
     # The installed system keeps getting orchard's kernel package from OrchardLinux's repository.
     assert REPOSITORY in entries['etc/apk/repositories'][0].splitlines()
+    # ... and trusts its key: apk refuses an index whose key it does not trust.
+    assert entries.get(REPOSITORY_KEY, (b'',))[0].startswith(b'-----BEGIN PUBLIC KEY-----')
     assert 'usr/lib/libc.so.6' not in entries
     assert entries['etc/shadow'][0].startswith(b'root:!:')
     assert 'root/.ssh/authorized_keys' not in entries

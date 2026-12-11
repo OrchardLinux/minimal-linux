@@ -73,9 +73,15 @@ class Recipe(unittest.TestCase):
             with self.subTest(recipe=path):
                 recipe = (PROJECT / path).read_text()
                 self.assertIn(line + target + '\n', recipe)
-                # Added after the last package is installed: no build step reads the unsigned index.
+                # Added after the last package is installed: no build step reads Orchard's index.
                 after = recipe.split(line, 1)[1]
                 self.assertNotRegex(after, r'\bapk (add|update|upgrade|del)\b')
+
+    def test_both_roots_trust_orchards_apk_key(self):
+        """apk refuses an index whose key it does not trust (apk-tools 3.0.12 and later)."""
+        key = build.overlay()[audit.REPOSITORY_KEY]
+        self.assertTrue(key[0].startswith(b'-----BEGIN PUBLIC KEY-----\n'))
+        self.assertEqual(key[1], 0o644)
 
 
 class Selection(unittest.TestCase):
