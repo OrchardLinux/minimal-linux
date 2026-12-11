@@ -175,6 +175,24 @@ def receipt(path):
     return {'file': path.name, 'bytes': path.stat().st_size, 'sha256': sha(path)}
 
 
+GIB = 1 << 30
+# Room on top of the installed root for what updates add (orchard docs/distribution-contract.md,
+# Space a system needs): apk keeps a package's new files beside the old ones until it is done.
+UPDATE_ROOM = GIB
+STEP = 500_000_000          # minimum_bytes is rounded up to half gigabytes
+RECOMMENDED = 4_000_000_000
+
+
+def space(root_map):
+    """[install]'s minimum_bytes and recommended_bytes, from the root as built (ROOT_MAP, the
+    image's root.map.json): what it restores plus the update room, never less than its file
+    system, rounded up to half a gigabyte; and the recommendation, never below that."""
+    record = json.loads(Path(root_map).read_text())
+    restored, filesystem = record['restored_bytes'], record['blocks'] * record['block_size']
+    minimum = -(-max(restored + UPDATE_ROOM, filesystem) // STEP) * STEP
+    return {'minimum_bytes': minimum, 'recommended_bytes': max(RECOMMENDED, minimum)}
+
+
 def manifests(output, version, root, arch='aarch64'):
     """release.toml (orchard's schema 2): the root, how to install it, the logo; and the index that pins it.
 
@@ -187,7 +205,9 @@ def manifests(output, version, root, arch='aarch64'):
     # The one regular user gets its password at install; no lock screen, so no PIN.
     # The ready file is minimal-ready's, once services and the splash are done.
     # base: the root's package manager, which installs orchard's kernel as its package.
-    document += table('install', {'default_root': '/minimal', 'base': 'apk', 'ready': '/run/orchard-ready'})
+    # minimum_bytes, recommended_bytes: the space it needs, from the root built here.
+    document += table('install', {'default_root': '/minimal', 'base': 'apk', 'ready': '/run/orchard-ready',
+                                  **space(output / 'root.map.json')})
     document += table('install.account', {'user': 'tablet', 'password': True, 'pin': False,
                                           'passwordless_sudo': False})
     document += table('root', {key: value for key, value in root.items() if key != 'map'})

@@ -157,8 +157,9 @@ class Manifest(unittest.TestCase):
     def test_the_32_bit_release_is_only_its_root(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
-            for name in ('root.blocks.zst', 'root.map.json'):
-                (source / name).write_bytes(name.encode())
+            (source / 'root.blocks.zst').write_bytes(b'root.blocks.zst')
+            (source / 'root.map.json').write_text(json.dumps({'format': 1, 'block_size': 4096, 'blocks': 100_000,
+                                                              'restored_bytes': 200_000_000, 'ranges': []}))
             root = {**build.receipt(source / 'root.blocks.zst'), 'compression': 'zstd', 'format': 'blocks',
                     'expanded_bytes': 100, 'members': 3, 'map': build.receipt(source / 'root.map.json')}
             manifest = tomllib.loads(build.manifests(source, '1', root, 'armv7').read_text())
