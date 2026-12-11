@@ -45,10 +45,9 @@ apk --root "$root" info -v > "$root/etc/alpine-packages.lock"
 # OrchardLinux's apk repository (OrchardLinux/packages): the installer installs
 # orchard's kernel as its package (linux-orchard-PLATFORM), and the system keeps
 # getting its updates from here. Added after the packages are installed, so the
-# build uses Alpine's signed repositories alone. The repository is unsigned
-# until its signing is done (OrchardLinux/packages docs/signing.md); its key
-# comes with that. Until then apk takes its packages only with --allow-untrusted
-# (apk upgrade --allow-untrusted), as that repository's own check does.
+# build uses Alpine's signed repositories alone. Its index is signed; the
+# image trusts its key (system/overlay/etc/apk/keys, OrchardLinux/packages
+# keys/), which the kernel package installs as well.
 echo https://github.com/OrchardLinux/packages/releases/download >> "$root/etc/apk/repositories"
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 test "$(cat "$root/etc/apk/arch")" = armv7
