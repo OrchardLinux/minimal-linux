@@ -115,9 +115,10 @@ class Root(unittest.TestCase):
     def base(self, directory, arch='armv7'):
         path = directory / 'base.tar.gz'
         with gzip.open(path, 'wb') as raw, tarfile.open(fileobj=raw, mode='w') as archive:
-            for name, data in (('usr/bin/busybox-extras', elf('armv7')), ('etc/apk/arch', b'armv7\n')):
+            for name, data, mode in (('usr/bin/busybox-extras', elf('armv7'), 0o755), ('etc/apk/arch', b'armv7\n', 0o644),
+                                     ('usr/bin/doas', elf('armv7'), 0o4755), ('usr/bin/passwd', elf('armv7'), 0o4755)):
                 member = tarfile.TarInfo(name)
-                member.size, member.mode = len(data), 0o755
+                member.size, member.mode = len(data), mode
                 archive.addfile(member, io.BytesIO(data))
         receipt = directory / 'base.tar.gz.json'
         receipt.write_text(json.dumps({'bytes': path.stat().st_size, 'sha256': snapshot.sha(path),
@@ -144,6 +145,19 @@ class Root(unittest.TestCase):
                 copied = archive.extractfile('usr/libexec/alpine/busybox').read()
             self.assertEqual(copied, elf('armv7'))
             self.assertNotIn('usr/sbin/dropbear', names, "orchard's arm64 dropbear stays out")
+            # doas keeps its setuid bit, the user's way to root; every other one is removed.
+            with tarfile.open(output / 'rootfs.tar.gz') as archive:
+                self.assertEqual(archive.getmember('usr/bin/doas').mode, 0o4755)
+                self.assertEqual(archive.getmember('usr/bin/passwd').mode, 0o755)
+            self.assertEqual(record['removed_privileged_modes'], ['usr/bin/passwd'])
+            self.assertEqual(build.overlay()['etc/doas.d/orchard.conf'], (b'permit persist :wheel\n', 0o644))
+            # Wi-Fi on every boot: Alpine's iwd service (with dbus, which it needs) and iwd's own
+            # network configuration.
+            for service in ('dbus', 'iwd'):
+                self.assertIn('etc/runlevels/default/' + service, names)
+            conf = build.overlay()['etc/iwd/main.conf'][0].decode().splitlines()
+            self.assertIn('EnableNetworkConfiguration=true', conf)
+            self.assertIn('NameResolvingService=resolvconf', conf)
 
     def test_an_arm64_base_is_refused_for_an_armv7_root(self):
         with tempfile.TemporaryDirectory() as directory:

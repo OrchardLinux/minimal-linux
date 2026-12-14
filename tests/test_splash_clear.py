@@ -60,6 +60,12 @@ class Framebuffer(unittest.TestCase):
         fixed[:16] = b'wrong-driver\0\0\0\0'
         with self.assertRaises(ValueError):module.black_frame(variable, fixed)
 
+    def test_the_display_drivers_framebuffer_is_cleared_too(self):
+        # Once Orchard's display driver took over from simpledrm, fb0 is its DRM framebuffer.
+        variable, fixed = layout()
+        fixed[:16] = b'adbedrmfb\0\0\0\0\0\0\0'
+        module.black_frame(variable, fixed)
+
     def test_rejects_out_of_bounds_viewport(self):
         variable, fixed = layout()
         struct.pack_into('<I', variable, 16, 1)

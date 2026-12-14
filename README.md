@@ -6,6 +6,27 @@ A small Alpine-based Linux image for Apple devices, demonstrating the Orchard re
 
 A release is only the system: one root image per architecture. The installer takes everything else (kernel, device trees, modules, install tools, loaders) from the build of orchard you choose, and installs the kernel as the Alpine package `linux-orchard-PLATFORM` from [OrchardLinux's package repository](https://github.com/OrchardLinux/packages), which the root lists in `/etc/apk/repositories`; the installed system keeps getting kernel updates from there. 64-bit devices take the arm64 root, Apple's 32-bit devices (apple-armv7) an armv7 root of the same system. How well a device works is orchard's device data, which the installer shows; today the iPad 6 Wi-Fi (`iPad7,5`, J71b) is supported, the others are experimental. Boot is tethered and requires a host computer. The installer sets the password of its one user, `tablet`; the console on tty1 and the USB serial console take it.
 
+## Connect to Wi-Fi
+
+The USB network reaches only the computer (no route or DNS through it), so the system gets
+online over Wi-Fi. iwd starts on every boot and sets up the address, route and DNS by itself
+(`/etc/iwd/main.conf`); the Wi-Fi firmware comes with Orchard's kernel. Log in (USB serial or
+SSH) as `tablet` and connect to your network:
+
+```sh
+iwctl station wlan0 connect "NETWORK NAME"   # asks for the passphrase
+```
+
+`wlan0` is the usual name; `iwctl station list` shows yours. iwd remembers the network and
+connects again on every boot. Then update the system, with your password:
+
+```sh
+doas apk update && doas apk upgrade   # Alpine's updates and Orchard's kernel
+```
+
+Root stays locked: `tablet` acts as root with doas, Alpine's own tool, as a member of
+`wheel` (`/etc/doas.d/orchard.conf`: `permit persist :wheel`).
+
 ## Local development
 
 This repository is a distribution on top of

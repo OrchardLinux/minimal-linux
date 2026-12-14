@@ -71,9 +71,12 @@ def validate_root(root, release):
 
 
 def verify_privileges(root):
-    """This root deliberately ships no setuid/setgid files or sudo policy."""
+    """No setuid/setgid files and no sudo, but doas: root's setuid doas, the user's way to root."""
     for path in root.rglob('*'):
         info = path.lstat()
+        if path == root / 'usr/bin/doas' and stat.S_ISREG(info.st_mode) and info.st_uid == 0 and \
+                info.st_mode & 0o7777 == 0o4755:
+            continue
         if not stat.S_ISLNK(info.st_mode) and info.st_mode & 0o6000:
             raise ValueError('Unexpected privileged mode in minimal image: ' + str(path))
 

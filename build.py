@@ -26,6 +26,9 @@ POLICY = PROJECT / 'system/image_policy.py'
 ARCHITECTURES = ('aarch64', 'armv7')
 # An armv7 root has Alpine's udhcpd (busybox-extras) where an arm64 root has orchard's static BusyBox.
 ARMV7_BUSYBOX = 'usr/bin/busybox-extras'
+# The one file that keeps its setuid bit: doas, the user's way to root (for wheel, by the
+# rule in /etc/doas.d/orchard.conf). Every other setuid or setgid bit is removed; no sudo.
+SETUID = 'usr/bin/doas'
 
 
 def verify_inputs(path):
@@ -109,7 +112,7 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
                     if not (member.isdir() or member.isfile() or member.issym() or member.islnk()):
                         raise ValueError('Special base member: ' + name)
                     member.name = name
-                    if member.mode & 0o6000:
+                    if member.mode & 0o6000 and not (name == SETUID and member.uid == 0):
                         privileged.append(name)
                         member.mode &= ~0o6000
                     if name == 'root':
@@ -141,8 +144,9 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
                 member = tarfile.TarInfo(name)
                 member.mode, member.size = mode, len(data)
                 add(member, data)
+            # iwd (Wi-Fi, Alpine's service) needs dbus; neither holds up the others.
             for service in ('orchard-platform', 'orchard-usb', 'orchard-ssh', 'orchard-buttons',
-                            'orchard-splash', 'orchard-ready'):
+                            'orchard-splash', 'orchard-ready', 'dbus', 'iwd'):
                 name = 'etc/runlevels/default/' + service
                 parents(name)
                 member = tarfile.TarInfo(name)

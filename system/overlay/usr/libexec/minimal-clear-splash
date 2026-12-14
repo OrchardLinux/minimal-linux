@@ -24,7 +24,9 @@ def black_frame(variable, fixed):
     capacity = struct.unpack_from('<I', fixed, 16 + LONG)[0]
     kind, auxiliary, visual = struct.unpack_from('<3I', fixed, 20 + LONG)
     stride = struct.unpack_from('<I', fixed, 40 + LONG)[0]
-    if (name != b'simpledrmdrmfb' or kind != 0 or visual != 2 or gray or bpp != 32 or
+    # Any DRM driver's framebuffer (DRM names it DRIVERdrmfb): simpledrm's from the loader, or the
+    # display driver's once it took over (adbedrmfb on the A9/A10 tablets).
+    if (not name.endswith(b'drmfb') or kind != 0 or visual != 2 or gray or bpp != 32 or
             not (0 < x <= xv <= 8192 and 0 < y <= yv <= 8192) or
             xo + x > xv or yo + y > yv or stride < xv * 4 or stride % 4):
         raise ValueError('Unsupported framebuffer geometry/format; nothing written')
