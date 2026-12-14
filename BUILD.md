@@ -8,7 +8,7 @@ A release is only its roots: no platform layers, install tools, board data, Pong
 
 Assembly runs the same producers, auditor and CLI resolution as below, then rewrites artifact references to immutable release URLs. Version tags create **draft** releases; manual runs only upload seven-day workflow artifacts. Assets include the base, root/build receipts, source archives and checksums for subsequent shared-launcher builds. Follow the [release order](https://github.com/OrchardLinux/orchard/blob/main/docs/ci.md); building is not physical-device qualification.
 
-Public tag/manual builds attest every final asset, including `SHA256SUMS`, and retain `minimal-linux-build.sigstore.jsonl` alongside workflow/draft release assets. Private or unknown-visibility builds skip signing and bundle copying. Only final assembly has signing permissions; public signing failures block release creation. The bundle is not listed in the signed checksum manifest. Verify an asset with `gh attestation verify FILE --repo OrchardLinux/minimal-linux`; attestation is not device qualification.
+Public tag/manual builds attest every final asset, including `SHA256SUMS`, and retain `minimal-linux-build.sigstore.jsonl` alongside workflow/draft release assets. Private or unknown-visibility builds skip signing and bundle copying. Only final assembly has signing permissions; public signing failures block release creation. The bundle is not listed in the signed checksum manifest. Verify an asset with `gh attestation verify FILE --repo OrchardLinux/alpine`; attestation is not device qualification.
 
 ## With orchard
 
@@ -37,28 +37,6 @@ scripts would (applet links, accounts, `/etc/shells`), then merges `/usr` with t
 arm64 `merge-usr --root`. Nothing runs ARMv7 code, so no emulation is needed. Its
 manifest says `architecture = "armv7"`; the installer takes the boards' loaders
 and layer from the chosen orchard build.
-
-### Minimal Debian
-
-`MINIMAL_SYSTEM=debian orchard build` (or `tools/build.py --system debian`) builds Minimal
-Debian's release instead: `build_base.py --system debian` runs `system/debian/install-base`
-in the digest-pinned Debian image of `system/debian/Containerfile` (locally a privileged
-Podman container, in CI natively as root in a chroot, as the Alpine base): it installs
-mmdebstrap and builds Debian 13 "trixie" for arm64 from Debian's signed mirrors into
-`/debroot`, with no kernel, initramfs or firmware, the user `tablet`, no SSH host keys and
-an empty machine ID. mmdebstrap mounts only a fresh `/proc` in that root, never a bind of
-the outside one. `build_debian.py` adds `system/debian/overlay` (the systemd units, sshd's
-keys-only configuration, the USB network), Minimal Alpine's hardware check and console
-helpers unchanged, and Orchard's apt source; makes the block image with
-`orchard.image.root_image`; and writes `release.toml` (`base = "dpkg"`,
-`default_root = "/debian"`, the account, no logo). `audit.py` checks it. The root
-carries the apt repository's key, `system/debian/keys/orchardlinux-packages.gpg` (OrchardLinux/packages
-`keys/`, fingerprint `D0B2F26BF9B185A82440FF51EA8237D68F89C064`), which the kernel package installs
-as well. The kernel `.deb` has no Depends: its postinst runs orchard's `boot-entries`, and the
-audit checks the root has every command that script calls. CI builds the Debian base in the `base` matrix and publishes its own
-release in the `debian` job (draft `debian-TAG`, never marked latest). armhf is a next step:
-unlike Alpine's armv7 root, Debian's packages need their scripts run, so it needs an ARMv7
-capable builder or emulation.
 
 ## Local setup
 

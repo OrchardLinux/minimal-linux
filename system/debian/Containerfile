@@ -1,5 +1,0 @@
-# Debian 13 "trixie", the official image (its arm64 member), in which install-base runs
-# mmdebstrap. The root it builds comes from Debian's signed mirrors, not from this image.
-# mmdebstrap mounts /proc in the root it builds, so the recipe runs with that privilege:
-# build_base.py runs it in a privileged container locally, or natively as root in a chroot.
-FROM docker.io/library/debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
