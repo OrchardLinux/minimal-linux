@@ -51,10 +51,11 @@ the outside one. `build_debian.py` adds `system/debian/overlay` (the systemd uni
 keys-only configuration, the USB network), Minimal Alpine's hardware check and console
 helpers unchanged, and Orchard's apt source; makes the block image with
 `orchard.image.root_image`; and writes `release.toml` (`base = "dpkg"`,
-`default_root = "/debian"`, the account, no logo). `audit.py` checks it. The apt
-repository's key goes in `system/debian/keys/orchardlinux-packages.gpg` (from
-OrchardLinux/packages `keys/`); without it the root carries no key until the kernel package
-installs the same file. CI builds the Debian base in the `base` matrix and publishes its own
+`default_root = "/debian"`, the account, no logo). `audit.py` checks it. The root
+carries the apt repository's key, `system/debian/keys/orchardlinux-packages.gpg` (OrchardLinux/packages
+`keys/`, fingerprint `D0B2F26BF9B185A82440FF51EA8237D68F89C064`), which the kernel package installs
+as well. The kernel `.deb` has no Depends: its postinst runs orchard's `boot-entries`, and the
+audit checks the root has every command that script calls. CI builds the Debian base in the `base` matrix and publishes its own
 release in the `debian` job (draft `debian-TAG`, never marked latest). armhf is a next step:
 unlike Alpine's armv7 root, Debian's packages need their scripts run, so it needs an ARMv7
 capable builder or emulation.

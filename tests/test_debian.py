@@ -44,6 +44,7 @@ def fake_base(path):
         'etc/hostname': b'builder\n',
         **{name: b'#!/bin/sh\n' for name in ('usr/sbin/resize2fs', 'usr/sbin/fsck.vfat', 'usr/sbin/chpasswd',
                                              'usr/bin/python3', 'usr/sbin/sshd')},
+        **{'usr/bin/' + name: b'#!/bin/sh\n' for name in audit.BOOT_ENTRIES_COMMANDS if name != 'dpkg'},
     }
     links = {'lib': 'usr/lib', 'bin': 'usr/bin', 'sbin': 'usr/sbin', 'usr/sbin/init': '../lib/systemd/systemd',
              'usr/lib/ld-linux-aarch64.so.1': 'aarch64-linux-gnu/ld-linux-aarch64.so.1',
@@ -112,7 +113,7 @@ class DebianRelease(unittest.TestCase):
                 self.assertEqual(read('usr/libexec/minimal-console'),
                                  (PROJECT / 'system/overlay/usr/libexec/minimal-console').read_bytes())
             self.assertNotIn('dev/null', names)
-            self.assertEqual(record['orchard_keyring'], 'usr/share/keyrings/orchardlinux-packages.gpg' in names)
+            self.assertIn('usr/share/keyrings/orchardlinux-packages.gpg', names)
             self.assertEqual(audit.audit(output)['system'], 'debian')
 
     def test_the_audit_refuses_a_root_without_the_serial_console(self):

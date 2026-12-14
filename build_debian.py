@@ -27,10 +27,9 @@ OVERLAY = PROJECT / 'system/debian/overlay'
 SHARED = ('usr/libexec/minimal-check-platform', 'usr/libexec/minimal-clear-splash', 'usr/libexec/minimal-console')
 # Debian's architecture name of each root architecture.
 ARCHITECTURES = {'aarch64': 'arm64'}
-# The Orchard apt repository's public key (OrchardLinux/packages keys/orchardlinux-packages.gpg,
-# a binary keyring). Until it is on that repository's main, this file is missing and the root
-# carries none: the kernel package installs the same file, and apt takes Orchard's repository
-# from then on.
+# The Orchard apt repository's public key (OrchardLinux/packages keys/orchardlinux-packages.gpg, a
+# binary keyring; fingerprint D0B2F26BF9B185A82440FF51EA8237D68F89C064). The kernel package installs
+# the same file.
 KEYRING = PROJECT / 'system/debian/keys/orchardlinux-packages.gpg'
 KEYRING_PATH = 'usr/share/keyrings/orchardlinux-packages.gpg'
 REPOSITORY = 'https://github.com/OrchardLinux/packages/releases/download/debian-{arch}/'
@@ -61,12 +60,8 @@ def overlay(arch, version):
         'etc/hostname': (b'orchard-debian\n', 0o644),
         'etc/hosts': (b'127.0.0.1 localhost\n127.0.1.1 orchard-debian\n::1 localhost ip6-localhost ip6-loopback\n', 0o644),
         'etc/resolv.conf': (b'# Configure DNS with your network; no baked-in host state.\n', 0o644),
+        KEYRING_PATH: (KEYRING.read_bytes(), 0o644),
     })
-    if KEYRING.is_file():
-        result[KEYRING_PATH] = (KEYRING.read_bytes(), 0o644)
-    else:
-        print(f'warning: no {KEYRING.relative_to(PROJECT)}: the root carries no Orchard apt key until the kernel '
-              'package installs it', flush=True)
     return result
 
 
@@ -141,8 +136,7 @@ def root_archive(base, base_receipt, output, version, arch='aarch64'):
                 add(member)
     result = {'schema': 2, 'kind': 'rootfs', 'release': version, 'architecture': arch, 'system': 'debian',
               'bytes': path.stat().st_size, 'sha256': sha(path), 'compression': 'gzip',
-              'expanded_bytes': expanded, 'members': count, 'base_sha256': record['sha256'],
-              'orchard_keyring': KEYRING_PATH in additions}
+              'expanded_bytes': expanded, 'members': count, 'base_sha256': record['sha256']}
     (output / 'rootfs.json').write_text(json.dumps(result, indent=2) + '\n')
     return result
 

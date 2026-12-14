@@ -128,6 +128,10 @@ DEBIAN_SOURCES = ('Types: deb\nURIs: https://github.com/OrchardLinux/packages/re
                   'Suites: ./\nSigned-By: /usr/share/keyrings/orchardlinux-packages.gpg\n')
 DEBIAN_ARCHITECTURES = {'aarch64': {'debian': 'arm64', 'loader': 'usr/lib/ld-linux-aarch64.so.1'}}
 WANTS = 'etc/systemd/system/'
+PROJECT = Path(__file__).resolve().parent
+# What orchard's boot-entries (boot/initramfs/install/boot-entries) runs, besides shell built-ins.
+BOOT_ENTRIES_COMMANDS = ('sh', 'awk', 'tr', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'od', 'dd', 'cmp',
+                         'sha256sum', 'wc', 'head', 'sort', 'sync', 'printf', 'uname', 'mount', 'dpkg')
 
 
 def audit_debian(directory, manifest):
@@ -179,8 +183,13 @@ def audit_debian(directory, manifest):
     assert not any(line.startswith('Package: linux-image') for line in status.splitlines())
     # The installed system keeps getting orchard's kernel package from Orchard's apt repository.
     assert entries['etc/apt/sources.list.d/orchard.sources'][0].decode() == DEBIAN_SOURCES.format(arch=debian['debian'])
-    keyring = 'usr/share/keyrings/orchardlinux-packages.gpg'
-    assert (keyring in entries) == record['orchard_keyring']
+    # ... signed with the key the root trusts (OrchardLinux/packages keys/, the binary keyring).
+    keyring = entries['usr/share/keyrings/orchardlinux-packages.gpg'][0]
+    assert keyring == (PROJECT / 'system/debian/keys/orchardlinux-packages.gpg').read_bytes()
+    # What the kernel .deb needs at install: it has no Depends, and its postinst runs orchard's
+    # boot-entries (POSIX sh), which calls these.
+    for name in BOOT_ENTRIES_COMMANDS:
+        assert 'usr/bin/' + name in entries or 'usr/sbin/' + name in entries, name
     # Every boot is reachable over USB: a serial console login, SSH and the USB network.
     assert entries[WANTS + 'getty.target.wants/serial-getty@ttyGS0.service'][2].endswith(
         'lib/systemd/system/serial-getty@.service')
@@ -214,7 +223,6 @@ def audit_debian(directory, manifest):
             'root_sha256': record['sha256'], 'root_bytes': record['bytes'],
             'expanded_bytes': size, 'root_members': len(entries),
             'debian_version': entries['etc/debian_version'][0].decode().strip(),
-            'orchard_keyring': record['orchard_keyring'],
             'init': 'systemd', 'libc': 'glibc', 'compression': 'gzip',
             'physical_device_operations_performed': False, 'hardware_validated': False}
 

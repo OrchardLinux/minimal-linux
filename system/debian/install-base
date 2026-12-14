@@ -26,13 +26,14 @@ SOURCES
 # openssh-server for SSH and systemd-networkd for the USB network (both come up on every
 # boot, as on Minimal Alpine); python3 (the finishing program and the console helpers);
 # e2fsprogs (resize2fs), dosfstools (the check of /boot), passwd's chpasswd, tzdata for the
-# time zone; sudo for the one user. No kernel, initramfs or firmware: orchard's kernel
+# time zone; sudo for the one user; mount, which orchard's boot-entries (the kernel package's
+# postinst) mounts /boot with, besides Debian's essential coreutils, diffutils and mawk. No kernel, initramfs or firmware: orchard's kernel
 # package brings its own, and it carries the regulatory database (it replaces
 # wireless-regdb, so the root has none).
 # /proc: mounted fresh by the hooks below, never bind-mounted from outside; /sys not at all.
 mmdebstrap --variant=minbase --mode=root --format=directory --architectures=arm64 \
   --skip=chroot/mount/proc,chroot/mount/sys \
-  --include=systemd,systemd-sysv,udev,dbus,libpam-systemd,systemd-timesyncd,openssh-server,sudo,python3,kmod,iproute2,iputils-ping,e2fsprogs,dosfstools,util-linux,procps,ca-certificates,tzdata,openssl,less,nano \
+  --include=systemd,systemd-sysv,udev,mount,dbus,libpam-systemd,systemd-timesyncd,openssh-server,sudo,python3,kmod,iproute2,iputils-ping,e2fsprogs,dosfstools,util-linux,procps,ca-certificates,tzdata,openssl,less,nano \
   --extract-hook='mount -t proc -o nosuid,nodev,noexec proc "$1/proc"' \
   --customize-hook='rm -f "$1/etc/apt/sources.list" "$1"/etc/apt/sources.list.d/*' \
   --customize-hook="cp $sources \"\$1/etc/apt/sources.list.d/debian.sources\"" \
