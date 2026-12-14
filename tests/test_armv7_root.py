@@ -141,7 +141,7 @@ class Root(unittest.TestCase):
             self.assertEqual(record['architecture'], 'armv7')
             with tarfile.open(output / 'rootfs.tar.gz') as archive:
                 names = archive.getnames()
-                copied = archive.extractfile('usr/libexec/minimal-linux/busybox').read()
+                copied = archive.extractfile('usr/libexec/alpine/busybox').read()
             self.assertEqual(copied, elf('armv7'))
             self.assertNotIn('usr/sbin/dropbear', names, "orchard's arm64 dropbear stays out")
 

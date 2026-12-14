@@ -9,7 +9,7 @@ SSH_EXECUTABLE = '/usr/sbin/dropbear'
 
 
 INIT = '/sbin/init'
-RECORD = Path('/run/minimal-linux-ready.json')
+RECORD = Path('/run/alpine-ready.json')
 BOOT_ID = Path('/proc/sys/kernel/random/boot_id')
 PROC = Path('/proc')
 CONFIG = Path('/etc/orchard/release.json')
@@ -33,7 +33,7 @@ def ready():
                 all((STARTED / name).exists() for name in SERVICES) and
                 process(1, '/usr/bin/busybox') and
                 process(record['ssh_pid'], SSH_EXECUTABLE) and
-                process(record['usb_pid'], '/usr/libexec/minimal-linux/busybox') and
+                process(record['usb_pid'], '/usr/libexec/alpine/busybox') and
                 process(record['buttons_pid'], str(Path('/usr/bin/python3').resolve())))
     except (OSError, ValueError, KeyError, TypeError):
         return False
@@ -52,7 +52,7 @@ def validate_handoff(root):
                  'usr/libexec/minimal-console', 'usr/libexec/minimal-buttons',
                  'usr/libexec/minimal-screen-toggle', 'usr/libexec/minimal-brightness-display',
                  'usr/bin/bash',
-                 'usr/libexec/minimal-linux/busybox'):
+                 'usr/libexec/alpine/busybox'):
         if not os.access(root / name, os.X_OK):
             raise ValueError('Missing Alpine handoff executable: ' + name)
     for name in (*SERVICES, 'orchard-splash', 'orchard-ready'):
@@ -94,7 +94,7 @@ def verify_session_access(root):
 
 def diagnostics():
     logs = {}
-    for name in ('minimal-linux-ready.json', 'orchard-platform.log', 'orchard-splash.log'):
+    for name in ('alpine-ready.json', 'orchard-platform.log', 'orchard-splash.log'):
         path = Path('/run') / name
         try:
             if path.is_file() and not path.is_symlink():

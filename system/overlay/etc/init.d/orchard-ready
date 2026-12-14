@@ -2,8 +2,8 @@
 description="Publish readiness once the required services run"
 depend() { need orchard-platform orchard-ssh orchard-usb orchard-buttons; after orchard-splash; }
 start() {
-    ebegin "Checking minimal Linux readiness"
+    ebegin "Checking Minimal Alpine readiness"
     /usr/libexec/minimal-ready
     eend $?
 }
-stop() { rm -f /run/minimal-linux-ready.json; }
+stop() { rm -f /run/alpine-ready.json; }

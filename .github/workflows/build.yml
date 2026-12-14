@@ -1,4 +1,4 @@
-name: Build Minimal Linux
+name: Build Minimal Alpine
 on:
   pull_request:
   push:
@@ -216,22 +216,22 @@ jobs:
           python audit.py out/release-armv7 --orchard .orchard
           python -m orchard.manifests --verify-local out/release-armv7/index.toml
           # One release, both roots: its index pins each root's manifest, the board picks by architecture.
-          python -m orchard.image.publish --distro minimal-linux --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
+          python -m orchard.image.publish --distro alpine --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
             --release-dir out/release --release-dir out/release-armv7 --output out/publication
-          # install.sh: tools' script for a distribution, for Minimal Linux. It installs
-          # the Orchard app with Minimal Linux chosen (--cli, or no display: in the
-          # terminal, `orchard install minimal-linux`). Nothing is stamped.
+          # install.sh: tools' script for a distribution, for Minimal Alpine. It installs
+          # the Orchard app with Minimal Alpine chosen (--cli, or no display: in the
+          # terminal, `orchard install alpine`). Nothing is stamped.
           tools=https://github.com/OrchardLinux/tools/releases/latest/download
           timeout 60 curl -fsSL --retry 3 -o out/distribution-install.sh "$tools/distribution-install.sh"
-          sed 's/@SYSTEM@/minimal-linux/' out/distribution-install.sh > out/publication/install.sh
-          grep -q '^SYSTEM=minimal-linux$' out/publication/install.sh
+          sed 's/@SYSTEM@/alpine/' out/distribution-install.sh > out/publication/install.sh
+          grep -q '^SYSTEM=alpine$' out/publication/install.sh
           sh -n out/publication/install.sh
           cp out/release/rootfs.json out/release/build-receipt.json out/base/* out/publication/
           cp out/release-armv7/rootfs.json out/publication/rootfs-armv7.json
           cp out/release-armv7/build-receipt.json out/publication/build-receipt-armv7.json
           cp out/base-armv7/base.tar.gz out/publication/base-armv7.tar.gz
           cp out/base-armv7/base.tar.gz.json out/publication/base-armv7.tar.gz.json
-          git archive --format=tar.gz -o out/publication/minimal-linux-source.tar.gz HEAD
+          git archive --format=tar.gz -o out/publication/alpine-source.tar.gz HEAD
           (cd out/publication && sha256sum ./* > ../SHA256SUMS && mv ../SHA256SUMS .)
       - name: Attest public build
         if: toJSON(github.event.repository.private) == 'false'
@@ -243,7 +243,7 @@ jobs:
         if: toJSON(github.event.repository.private) == 'false'
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
-        run: cp "$BUNDLE_PATH" "out/publication/minimal-linux-build.sigstore.jsonl"
+        run: cp "$BUNDLE_PATH" "out/publication/alpine-build.sigstore.jsonl"
       - uses: actions/upload-artifact@v4
         with:
           name: minimal-release-assets

@@ -89,7 +89,7 @@ class Publication(unittest.TestCase):
             target = release(source)
             original = target.read_text()
             output = root / 'hosted'
-            result = publish(source, 'v0.1.0', output, distro='minimal-linux', repository=REPOSITORY)
+            result = publish(source, 'v0.1.0', output, distro='alpine', repository=REPOSITORY)
             receipt = tomllib.loads(result.read_text())['release']
             self.assertEqual(receipt['url'], 'https://github.com/OrchardLinux/alpine/releases/download/v0.1.0/release.toml')
             self.assertEqual(receipt['sha256'], hashlib.sha256((output / 'release.toml').read_bytes()).hexdigest())
@@ -101,7 +101,7 @@ class Publication(unittest.TestCase):
                              ['index.toml', 'logo.bin', 'release.toml', 'root.blocks.zst', 'root.map.json'])
             self.assertEqual(target.read_text(), original)
             with self.assertRaises(FileExistsError):
-                publish(source, 'v0.1.0', output, distro='minimal-linux', repository=REPOSITORY)
+                publish(source, 'v0.1.0', output, distro='alpine', repository=REPOSITORY)
 
     def test_both_roots_publish_as_one_release(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -110,7 +110,7 @@ class Publication(unittest.TestCase):
             arm64.mkdir(), armv7.mkdir()
             release(arm64), armv7_release(armv7)
             output = root / 'hosted'
-            index = tomllib.loads(publish([arm64, armv7], 'v0.1.0', output, distro='minimal-linux', repository=REPOSITORY).read_text())
+            index = tomllib.loads(publish([arm64, armv7], 'v0.1.0', output, distro='alpine', repository=REPOSITORY).read_text())
             validate(index)
             base = 'https://github.com/OrchardLinux/alpine/releases/download/v0.1.0/'
             self.assertEqual(index['release']['url'], base + 'release.toml')

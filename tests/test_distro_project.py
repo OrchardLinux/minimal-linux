@@ -11,7 +11,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 class DistributionProject(unittest.TestCase):
     def test_orchard_toml_names_this_distribution_and_its_entry(self):
         settings = distro.settings(PROJECT)
-        self.assertEqual(settings['name'], 'minimal-linux')
+        self.assertEqual(settings['name'], 'alpine')
         self.assertEqual(settings['build'], PROJECT / 'tools/build.py')
 
     def test_every_component_input_exists(self):

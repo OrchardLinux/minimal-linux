@@ -45,7 +45,7 @@ Distro builds use the orchard checkout `orchard` runs and explicit component art
 Back up the device first; storage changes can permanently erase data. With the
 device in DFU mode, a published release installs with its `install.sh`, which
 installs Orchard, the app of OrchardLinux/tools, and opens it with Minimal
-Linux chosen (`sh -s -- --cli`: in the terminal, `orchard install minimal-linux`):
+Alpine chosen (`sh -s -- --cli`: in the terminal, `orchard install alpine`):
 
 ```sh
 curl -fsSL https://github.com/OrchardLinux/alpine/releases/latest/download/install.sh | sh
