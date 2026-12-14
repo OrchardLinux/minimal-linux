@@ -2,9 +2,10 @@
 set -eu
 # iwd (and its OpenRC service, which needs D-Bus): Wi-Fi, the system's way to the internet and to
 # apk upgrade, which brings Orchard's kernel. It sets up the address, route and DNS itself
-# (overlay/etc/iwd/main.conf) and writes DNS through openresolv's resolvconf.
+# (overlay/etc/iwd/main.conf) and writes DNS through openresolv's resolvconf. BlueZ (with D-Bus):
+# Bluetooth keyboards, paired with orchard's orchard-pair, which runs its bluetoothctl.
 apk add --no-cache openrc python3 bash kmod util-linux e2fsprogs e2fsprogs-extra dosfstools openssh-client-default merge-usr \
-  shadow openssl iwd iwd-openrc dbus dbus-openrc openresolv doas
+  shadow openssl iwd iwd-openrc dbus dbus-openrc openresolv doas bluez bluez-openrc
 # OpenRC's fsck service (boot runlevel, build.py) checks /boot, the FAT
 # boot partition (fstab pass 2), which clears its dirty bit after an unclean
 # shutdown. A check that cannot repair logs and lets the boot go on, so USB
@@ -32,6 +33,7 @@ test "$(readlink /sbin)" = usr/sbin
 test -x /usr/sbin/resize2fs  # the install finish step grows the root
 test -x /usr/sbin/fsck -a -x /usr/sbin/fsck.vfat -a -e /etc/init.d/fsck  # the boot check of /boot
 test -u /usr/bin/doas -a -e /etc/doas.conf
+test -x /usr/lib/bluetooth/bluetoothd -a -x /usr/bin/bluetoothctl -a -e /etc/init.d/bluetooth
 test -x /usr/libexec/iwd -a -x /usr/bin/iwctl -a -e /etc/init.d/iwd -a -e /etc/init.d/dbus -a -x /usr/sbin/resolvconf
 grep -q '^messagebus:' /etc/passwd
 test ! -e /usr/lib/systemd/systemd

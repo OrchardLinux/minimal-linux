@@ -153,8 +153,10 @@ class Root(unittest.TestCase):
             self.assertEqual(build.overlay()['etc/doas.d/orchard.conf'], (b'permit persist :wheel\n', 0o644))
             # Wi-Fi on every boot: Alpine's iwd service (with dbus, which it needs) and iwd's own
             # network configuration.
-            for service in ('dbus', 'iwd'):
+            # Keyboards: BlueZ's service, and orchard's touch keyboard on the console.
+            for service in ('dbus', 'iwd', 'bluetooth', 'orchard-keyboard'):
                 self.assertIn('etc/runlevels/default/' + service, names)
+            self.assertIn('etc/init.d/orchard-keyboard', names)
             conf = build.overlay()['etc/iwd/main.conf'][0].decode().splitlines()
             self.assertIn('EnableNetworkConfiguration=true', conf)
             self.assertIn('NameResolvingService=resolvconf', conf)
