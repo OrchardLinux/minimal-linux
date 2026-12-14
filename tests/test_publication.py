@@ -11,6 +11,8 @@ from orchard.image.publish import publish
 from orchard.manifests import validate
 
 PROJECT = Path(__file__).resolve().parents[1]
+# The repository the releases are published in (the workflow's GITHUB_REPOSITORY).
+REPOSITORY = 'OrchardLinux/distributions'
 
 
 def load(name, path):
@@ -87,9 +89,9 @@ class Publication(unittest.TestCase):
             target = release(source)
             original = target.read_text()
             output = root / 'hosted'
-            result = publish(source, 'v0.1.0', output, distro='minimal-linux')
+            result = publish(source, 'v0.1.0', output, distro='minimal-linux', repository=REPOSITORY)
             receipt = tomllib.loads(result.read_text())['release']
-            self.assertEqual(receipt['url'], 'https://github.com/OrchardLinux/minimal-linux/releases/download/v0.1.0/release.toml')
+            self.assertEqual(receipt['url'], 'https://github.com/OrchardLinux/distributions/releases/download/v0.1.0/release.toml')
             self.assertEqual(receipt['sha256'], hashlib.sha256((output / 'release.toml').read_bytes()).hexdigest())
             hosted = tomllib.loads((output / 'release.toml').read_text())
             for row in (hosted['root'], hosted['root']['map'], hosted['logo']):
@@ -99,7 +101,7 @@ class Publication(unittest.TestCase):
                              ['index.toml', 'logo.bin', 'release.toml', 'root.blocks.zst', 'root.map.json'])
             self.assertEqual(target.read_text(), original)
             with self.assertRaises(FileExistsError):
-                publish(source, 'v0.1.0', output, distro='minimal-linux')
+                publish(source, 'v0.1.0', output, distro='minimal-linux', repository=REPOSITORY)
 
     def test_both_roots_publish_as_one_release(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -108,9 +110,9 @@ class Publication(unittest.TestCase):
             arm64.mkdir(), armv7.mkdir()
             release(arm64), armv7_release(armv7)
             output = root / 'hosted'
-            index = tomllib.loads(publish([arm64, armv7], 'v0.1.0', output, distro='minimal-linux').read_text())
+            index = tomllib.loads(publish([arm64, armv7], 'v0.1.0', output, distro='minimal-linux', repository=REPOSITORY).read_text())
             validate(index)
-            base = 'https://github.com/OrchardLinux/minimal-linux/releases/download/v0.1.0/'
+            base = 'https://github.com/OrchardLinux/distributions/releases/download/v0.1.0/'
             self.assertEqual(index['release']['url'], base + 'release.toml')
             self.assertEqual(index['releases']['armv7']['url'], base + 'release-armv7.toml')
             hosted = tomllib.loads((output / 'release-armv7.toml').read_text())

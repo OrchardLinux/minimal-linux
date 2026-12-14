@@ -14,6 +14,8 @@ from orchard.image.publish import publish
 from orchard.manifests import validate
 
 PROJECT = Path(__file__).resolve().parents[1]
+# The repository the releases are published in (the workflow's GITHUB_REPOSITORY).
+REPOSITORY = 'OrchardLinux/distributions'
 
 
 def load(name, path):
@@ -146,9 +148,9 @@ class DebianRelease(unittest.TestCase):
             self.assertFalse(audit.ORCHARDS & manifest.keys())
             validate_dpkg(self, manifest)
             hosted = tomllib.loads(publish(output, 'debian-v0.1.0', Path(directory) / 'hosted',
-                                           distro='minimal-linux').read_text())
+                                           distro='minimal-linux', repository=REPOSITORY).read_text())
             self.assertEqual(hosted['release']['url'],
-                             'https://github.com/OrchardLinux/minimal-linux/releases/download/debian-v0.1.0/release.toml')
+                             'https://github.com/OrchardLinux/distributions/releases/download/debian-v0.1.0/release.toml')
 
 
 class DebianBase(unittest.TestCase):
