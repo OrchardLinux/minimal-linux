@@ -144,6 +144,12 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
                 member = tarfile.TarInfo(name)
                 member.mode, member.size = mode, len(data)
                 add(member, data)
+            # The buttons are orchard's platform service (docs/buttons.md in orchard): its OpenRC
+            # script comes with the platform layer, the kernel package.
+            parents('etc/init.d/orchard-buttons')
+            member = tarfile.TarInfo('etc/init.d/orchard-buttons')
+            member.type, member.mode, member.linkname = tarfile.SYMTYPE, 0o777, '/usr/lib/orchard/openrc/orchard-buttons'
+            add(member)
             # iwd (Wi-Fi, Alpine's service) needs dbus; neither holds up the others.
             for service in ('orchard-platform', 'orchard-usb', 'orchard-ssh', 'orchard-buttons',
                             'orchard-splash', 'orchard-ready', 'dbus', 'iwd'):

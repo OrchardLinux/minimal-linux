@@ -15,6 +15,10 @@ PROC = Path('/proc')
 CONFIG = Path('/etc/orchard/release.json')
 STARTED = Path('/run/openrc/started')
 SERVICES = ('orchard-platform', 'orchard-ssh', 'orchard-usb', 'orchard-buttons')
+# Power, Home and the volume keys: orchard's platform button service, which the
+# platform layer (the kernel package) brings with its OpenRC script.
+BUTTONS = '/usr/lib/orchard/orchard-buttons'
+BUTTONS_SCRIPT = '/usr/lib/orchard/openrc/orchard-buttons'
 
 
 def process(pid, executable):
@@ -34,7 +38,7 @@ def ready():
                 process(1, '/usr/bin/busybox') and
                 process(record['ssh_pid'], SSH_EXECUTABLE) and
                 process(record['usb_pid'], '/usr/libexec/alpine/busybox') and
-                process(record['buttons_pid'], str(Path('/usr/bin/python3').resolve())))
+                process(record['buttons_pid'], BUTTONS))
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
@@ -49,14 +53,17 @@ def validate_handoff(root):
                  'usr/sbin/openrc-run', 'usr/sbin/dropbear',
                  'usr/libexec/minimal-check-platform',
                  'usr/libexec/minimal-ready', 'usr/libexec/minimal-clear-splash',
-                 'usr/libexec/minimal-console', 'usr/libexec/minimal-buttons',
-                 'usr/libexec/minimal-screen-toggle', 'usr/libexec/minimal-brightness-display',
+                 'usr/libexec/minimal-console',
                  'usr/bin/bash',
                  'usr/libexec/alpine/busybox'):
         if not os.access(root / name, os.X_OK):
             raise ValueError('Missing Alpine handoff executable: ' + name)
     for name in (*SERVICES, 'orchard-splash', 'orchard-ready'):
-        if not os.access(root / 'etc/init.d' / name, os.X_OK):
+        if name == 'orchard-buttons':
+            # The layer's script, which the root links to; the layer comes with the kernel.
+            if os.readlink(root / 'etc/init.d' / name) != BUTTONS_SCRIPT:
+                raise ValueError('orchard-buttons must be the platform layer\'s OpenRC script')
+        elif not os.access(root / 'etc/init.d' / name, os.X_OK):
             raise ValueError('Missing OpenRC service: ' + name)
     if (root / 'usr/lib/systemd/systemd').exists():
         raise ValueError('Minimal Alpine must not contain systemd')
