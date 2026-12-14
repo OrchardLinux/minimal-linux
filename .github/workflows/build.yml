@@ -216,7 +216,7 @@ jobs:
           python audit.py out/release-armv7 --orchard .orchard
           python -m orchard.manifests --verify-local out/release-armv7/index.toml
           # One release, both roots: its index pins each root's manifest, the board picks by architecture.
-          python -m orchard.image.publish --distro minimal-linux --tag "$TAG" \
+          python -m orchard.image.publish --distro minimal-linux --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
             --release-dir out/release --release-dir out/release-armv7 --output out/publication
           # install.sh: tools' script for a distribution, for Minimal Linux. It installs
           # the Orchard app with Minimal Linux chosen (--cli, or no display: in the

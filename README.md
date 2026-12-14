@@ -1,4 +1,6 @@
-# Minimal Linux
+# Minimal Alpine
+
+Minimal Alpine, a minimal Alpine Linux for Orchard, built from Alpine's own packages. Other distributions live in their own repositories: [OrchardLinux/debian](https://github.com/OrchardLinux/debian) and [OrchardLinux/omarchy-a](https://github.com/OrchardLinux/omarchy-a).
 
 A small Alpine-based Linux image for Apple devices, demonstrating the Orchard release format without a desktop or systemd requirement.
 
@@ -46,7 +48,7 @@ installs Orchard, the app of OrchardLinux/tools, and opens it with Minimal
 Linux chosen (`sh -s -- --cli`: in the terminal, `orchard install minimal-linux`):
 
 ```sh
-curl -fsSL https://github.com/OrchardLinux/minimal-linux/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/OrchardLinux/alpine/releases/latest/download/install.sh | sh
 ```
 
 Install a local build with the orchard command:
