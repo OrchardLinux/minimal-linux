@@ -29,7 +29,8 @@ def activate():
             raise ValueError('Expected framebuffer character device')
         fixed = bytearray(80)
         fcntl.ioctl(fd, 0x4602, fixed, True)
-        if bytes(fixed[:16]).rstrip(b'\0') != b'simpledrmdrmfb':
+        # Any DRM driver's framebuffer (DRIVERdrmfb): simpledrm's, or the display driver's (adbedrmfb).
+        if not bytes(fixed[:16]).rstrip(b'\0').endswith(b'drmfb'):
             raise ValueError('Unexpected display driver')
         fcntl.ioctl(fd, 0x4610, struct.pack('<II', 1, 0))  # FBIOPUT_CON2FBMAP
         mapping = bytearray(struct.pack('<II', 1, 0))
