@@ -7,7 +7,7 @@ After=orchard-platform.service orchard-splash.service ssh.service systemd-networ
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/minimal-debian-ready
+ExecStart=/usr/libexec/orchard-ready
 ExecStop=/bin/rm -f /run/orchard-ready
 
 [Install]

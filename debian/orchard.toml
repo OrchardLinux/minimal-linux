@@ -1,0 +1,13 @@
+# This directory is an orchard project: a distribution whose own script builds the release.
+# orchard build, run and install use it (orchard docs/platforms-and-builds.md).
+name = "debian"
+
+[release]
+build = "tools/build.py"
+# tools/build.py takes --platform NAME ... or --platform all: the platforms choose the root's
+# architecture, nothing else (aarch64 only so far).
+selects-platform = true
+# orchard's parts the release takes (orchard docs/distribution-contract.md): none. The release is
+# only its root, all of it Debian's packages and this directory's files; the installer takes the
+# kernel, boards, loaders and install tools from the orchard build the user chooses.
+inputs = []

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Minimal Debian's base: Debian 13 "trixie" from Debian's own signed mirrors, built with
+# Debian's base: Debian 13 "trixie" from Debian's own signed mirrors, built with
 # mmdebstrap into /debroot. Debian's packages as they are, merged /usr, systemd, no kernel:
 # the installer installs orchard's kernel package with dpkg -i. build.py adds the overlay.
 set -eu

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Minimal Debian is ready once SSH runs, the USB network has its address and the USB serial
+# Debian is ready once SSH runs, the USB network has its address and the USB serial
 # console takes logins: then /run/orchard-ready (release.toml install.ready), which the
 # installer waits for. Gives up after 30 seconds and says what is missing.
 set -u
@@ -13,7 +13,7 @@ while :; do
     what=$(missing)
     if [ -z "$what" ]; then
         touch /run/orchard-ready
-        echo 'Minimal Debian ready'
+        echo 'Debian ready'
         exit 0
     fi
     [ $n -lt 300 ] || { echo "not ready: $what" >&2; exit 1; }

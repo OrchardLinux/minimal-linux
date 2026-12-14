@@ -7,7 +7,7 @@ Before=getty@tty1.service
 Type=oneshot
 RemainAfterExit=yes
 # A screen it cannot clear never holds the boot up.
-ExecStart=-/bin/sh -c '/usr/libexec/minimal-clear-splash > /run/orchard-splash.log 2>&1; /usr/libexec/minimal-console >> /run/orchard-splash.log 2>&1'
+ExecStart=-/bin/sh -c '/usr/libexec/orchard-clear-splash > /run/orchard-splash.log 2>&1; /usr/libexec/orchard-console >> /run/orchard-splash.log 2>&1'
 
 [Install]
 WantedBy=multi-user.target

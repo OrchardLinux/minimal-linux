@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import unittest
 
-PATH = Path(__file__).resolve().parents[1] / 'system/overlay/usr/libexec/minimal-clear-splash'
+PATH = Path(__file__).resolve().parents[1] / 'overlay/usr/libexec/minimal-clear-splash'
 loader = importlib.machinery.SourceFileLoader('clear_splash', str(PATH))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 module = importlib.util.module_from_spec(spec)

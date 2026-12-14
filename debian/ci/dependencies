@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Install orchard (main for tests, the pinned build for release builds): its producers, which the
+# build runs as commands (root image, manifest checks, publication). Debian's root takes none of
+# orchard's parts; the installer takes the kernel, boards, loaders and install tools from the
+# orchard build the user chooses.
+set -euo pipefail
+: "${HARDWARE_TAG:?Set HARDWARE_TAG to the immutable orchard build whose producers the build runs}"
+# A release (vMAJOR.MINOR.PATCH), a dev build (dev-YYYYMMDD.HHMM), or dev:
+# the newest one, resolved once here so that the whole build uses the
+# producers of one orchard build.
+if [[ "$HARDWARE_TAG" == dev ]]; then
+  HARDWARE_TAG=$(curl -fsSL --retry 3 --max-time 60 https://github.com/OrchardLinux/orchard/releases/download/dev/latest.json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
+  echo "dev is $HARDWARE_TAG"
+fi
+[[ "$HARDWARE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$HARDWARE_TAG" =~ ^dev-[0-9]{8}\.[0-9]{4}$ ]] || {
+  echo 'The orchard build tag must be vMAJOR.MINOR.PATCH, dev-YYYYMMDD.HHMM or dev' >&2; exit 2;
+}
+# A build uses the orchard build it pins: its producers come from that tag. Tests
+# set ORCHARD_REF=main. The build receipt records the commit.
+ref=${ORCHARD_REF:-$HARDWARE_TAG}
+if [[ ! -f .orchard/pyproject.toml ]]; then
+  git clone --quiet --depth 1 --branch "$ref" https://github.com/OrchardLinux/orchard.git .orchard
+fi
+echo "orchard $(git -C .orchard rev-parse HEAD)"
+python3 -m venv .venv
+# validate: the JSON schemas, which release CI checks every manifest against.
+.venv/bin/python -m pip install -e './.orchard[validate]'
+.venv/bin/python -m pip check

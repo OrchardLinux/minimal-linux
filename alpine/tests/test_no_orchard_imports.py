@@ -1,4 +1,4 @@
-"""orchard's distribution contract: this image's build runs orchard's commands, never imports its Python."""
+"""orchard's distribution contract: this distribution's build runs orchard's commands, never imports its Python."""
 import ast
 from pathlib import Path
 import unittest

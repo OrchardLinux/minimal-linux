@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('minimal_policy', HERE / 'system/image_policy.py')
+spec = importlib.util.spec_from_file_location('minimal_policy', HERE / 'image_policy.py')
 policy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(policy)
 
@@ -91,7 +91,7 @@ class Readiness(unittest.TestCase):
 
 class Composition(unittest.TestCase):
     def test_services_do_not_reset_hardware_or_mount_pseudo_filesystems(self):
-        overlay = HERE / 'system/overlay'
+        overlay = HERE / 'overlay'
         for p in (overlay / 'etc/init.d').glob('*'):
             source = p.read_text()
             self.assertTrue(source.startswith('#!/sbin/openrc-run\n'))
@@ -104,7 +104,7 @@ class Composition(unittest.TestCase):
         self.assertNotIn('ignore_loglevel', source)
 
     def test_ready_needs_all_required_services(self):
-        source = (HERE / 'system/overlay/etc/init.d/orchard-ready').read_text()
+        source = (HERE / 'overlay/etc/init.d/orchard-ready').read_text()
         for name in policy.SERVICES:
             self.assertIn(name, source)
 

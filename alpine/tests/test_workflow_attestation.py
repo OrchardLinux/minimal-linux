@@ -3,9 +3,9 @@ from pathlib import Path
 import re
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-CASES = [["build.yml", "assets", "minimal-linux-build.sigstore.jsonl", "minimal-release-assets", "draft"],
-         ["build.yml", "debian", "minimal-debian-build.sigstore.jsonl", "minimal-debian-release-assets", "debian-draft"]]
+# The repository's root, whose .github/workflows holds this distribution's workflow.
+ROOT = Path(__file__).resolve().parents[2]
+CASES = [["alpine.yml", "assets", "minimal-linux-build.sigstore.jsonl", "minimal-release-assets", "draft"]]
 GUARD = "if: toJSON(github.event.repository.private) == 'false'"
 ACTION = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
 
@@ -50,7 +50,7 @@ class WorkflowAttestation(unittest.TestCase):
                 self.assertIn(GUARD, retain)
                 self.assertEqual(body.count(GUARD), 2)
                 self.assertIn('uses: ' + ACTION, attest)
-                self.assertIn('subject-path: out/publication/*', attest)
+                self.assertIn('subject-path: alpine/out/publication/*', attest)
                 self.assertNotIn('continue-on-error:', body)
 
     def test_bundle_reaches_both_workflow_artifacts_and_release_upload(self):
@@ -63,7 +63,7 @@ class WorkflowAttestation(unittest.TestCase):
                 self.assertLess(body.index('name: Attest public build'), body.index('name: Include public attestation bundle'))
                 self.assertLess(body.index('name: Include public attestation bundle'), body.index('uses: actions/upload-artifact@'))
                 self.assertIn('name: ' + artifact, body)
-                self.assertIn('path: out/publication/*', body)
+                self.assertIn('path: alpine/out/publication/*', body)
                 # Do not mutate the signed checksum manifest after attesting it.
                 self.assertNotIn('sha256sum', body[body.index('name: Attest public build'):])
                 release = job(text, consumer)

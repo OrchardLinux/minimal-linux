@@ -5,7 +5,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
-path = Path(__file__).resolve().parents[1] / 'system/overlay/usr/libexec/minimal-console'
+path = Path(__file__).resolve().parents[1] / 'overlay/usr/libexec/minimal-console'
 loader = importlib.machinery.SourceFileLoader('console_keys', str(path))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 console = importlib.util.module_from_spec(spec)

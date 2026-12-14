@@ -1,14 +1,14 @@
 #!/bin/sh
 # The ARMv7 root, built by arm64 tools only. Packages are unpacked without their
 # scripts (they are ARMv7 code), so this does by hand, as files, what those
-# scripts and system/install-base do for the arm64 root.
+# scripts and base/install-base do for the arm64 root.
 set -eu
 root=/armroot
 # Alpine's ARMv7 signing keys, as the pinned image's alpine-keys ships them.
 cp /usr/share/apk/keys/armv7/*.pub /etc/apk/keys/
 mkdir -p "$root/etc/apk"
 cp /etc/apk/repositories "$root/etc/apk/repositories"
-# The arm64 root's packages: the Alpine image's own, system/install-base's,
+# The arm64 root's packages: the Alpine image's own, base/install-base's,
 # dropbear and busybox-extras (udhcpd) in place of orchard's arm64 static tools.
 apk --root "$root" --arch armv7 --initdb --no-scripts --no-cache --keys-dir /etc/apk/keys add \
   alpine-baselayout alpine-keys alpine-release apk-tools busybox musl-utils \
@@ -46,7 +46,7 @@ apk --root "$root" info -v > "$root/etc/alpine-packages.lock"
 # orchard's kernel as its package (linux-orchard-PLATFORM), and the system keeps
 # getting its updates from here. Added after the packages are installed, so the
 # build uses Alpine's signed repositories alone. Its index is signed; the
-# image trusts its key (system/overlay/etc/apk/keys, OrchardLinux/packages
+# image trusts its key (overlay/etc/apk/keys, OrchardLinux/packages
 # keys/), which the kernel package installs as well.
 echo https://github.com/OrchardLinux/packages/releases/download >> "$root/etc/apk/repositories"
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"

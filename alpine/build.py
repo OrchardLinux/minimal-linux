@@ -21,7 +21,7 @@ import tempfile
 from snapshot import command as orchard_command, revision as orchard_revision, root as orchard_root, sha
 
 PROJECT = Path(__file__).resolve().parent
-POLICY = PROJECT / 'system/image_policy.py'
+POLICY = PROJECT / 'image_policy.py'
 # The root architectures a release can have.
 ARCHITECTURES = ('aarch64', 'armv7')
 # An armv7 root has Alpine's udhcpd (busybox-extras) where an arm64 root has orchard's static BusyBox.
@@ -41,11 +41,11 @@ def verify_inputs(path):
 
 def overlay():
     result = {}
-    for path in (PROJECT / 'system/overlay').rglob('*'):
+    for path in (PROJECT / 'overlay').rglob('*'):
         if path.is_symlink():
             raise ValueError('Source overlay must not contain links')
         if path.is_file():
-            name = path.relative_to(PROJECT / 'system/overlay').as_posix()
+            name = path.relative_to(PROJECT / 'overlay').as_posix()
             mode = 0o755 if name.startswith(('etc/init.d/', 'usr/libexec/')) else 0o644
             result[name] = (path.read_bytes(), mode)
     return result

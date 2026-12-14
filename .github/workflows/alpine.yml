@@ -1,8 +1,8 @@
-name: Build Minimal Linux
+# Minimal Alpine (alpine/): a release of both roots for every tag vX.Y.Z, the repository's latest
+# release (the app's stable channel for Minimal Linux). tests.yml tests every pull request.
+name: Minimal Alpine
 on:
-  pull_request:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -19,6 +19,9 @@ on:
 permissions:
   contents: read
   actions: read
+defaults:
+  run:
+    working-directory: alpine
 env:
   HARDWARE_TAG: ${{ inputs.hardware_tag || 'dev' }}
 jobs:
@@ -31,6 +34,7 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
     steps:
       - id: resolve
+        working-directory: .
         run: |
           tag="$HARDWARE_TAG"
           if [[ "$tag" == dev ]]; then
@@ -53,6 +57,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Validate release tag
         if: github.ref_type == 'tag'
+        working-directory: .
         env:
           TAG: ${{ github.ref_name }}
         run: '[[ "$TAG" =~ ^v[A-Za-z0-9][A-Za-z0-9._-]*$ ]]'
@@ -62,7 +67,6 @@ jobs:
           ORCHARD_REF: main
       - run: .venv/bin/python -m unittest discover -s tests -v
   artwork:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: macos-15-intel
     timeout-minutes: 30
@@ -72,7 +76,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: minimal-boot-inputs
-          path: out
+          path: alpine/out
           run-id: ${{ inputs.reuse_artwork_run_id }}
           github-token: ${{ github.token }}
       - uses: actions/checkout@v4
@@ -89,6 +93,7 @@ jobs:
       # magick and rsvg-convert go on PATH, so setup-python's python stays.
       - name: Install ImageMagick and librsvg (conda-forge)
         if: inputs.reuse_artwork_run_id == ''
+        working-directory: .
         run: |
           curl -fsSL https://micro.mamba.pm/api/micromamba/osx-64/latest | tar -xj -C "$RUNNER_TEMP" bin/micromamba
           "$RUNNER_TEMP/bin/micromamba" create -y -q -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/art" \
@@ -107,25 +112,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: minimal-boot-inputs
-          path: out/boot-inputs.tar.gz
+          path: alpine/out/boot-inputs.tar.gz
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
   base:
-    # One base per root: Alpine aarch64, Alpine armv7 unpacked by the same arm64 tools without
-    # emulation, and Debian aarch64 (mmdebstrap in the pinned Debian image).
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    # One base per root: aarch64, and armv7 unpacked by the same arm64 tools without emulation.
     needs: [test, orchard]
     strategy:
       matrix:
         include:
-          - {system: alpine, arch: aarch64, artifact: minimal-base, suffix: ''}
-          - {system: alpine, arch: armv7, artifact: minimal-base-armv7, suffix: '-armv7'}
-          - {system: debian, arch: aarch64, artifact: minimal-base-debian, suffix: '-debian'}
+          - {arch: aarch64, artifact: minimal-base, suffix: ''}
+          - {arch: armv7, artifact: minimal-base-armv7, suffix: '-armv7'}
     env:
       HARDWARE_TAG: ${{ needs.orchard.outputs.tag }}
       ARCH: ${{ matrix.arch }}
-      SYSTEM: ${{ matrix.system }}
       SUFFIX: ${{ matrix.suffix }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -135,7 +136,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: out
+          path: alpine/out
           run-id: ${{ inputs.reuse_base_run_id }}
           github-token: ${{ github.token }}
       - uses: actions/checkout@v4
@@ -148,19 +149,19 @@ jobs:
           python-version: '3.14'
       - run: sudo apt-get update && sudo apt-get install -y skopeo umoci
         if: inputs.reuse_base_run_id == ''
+        working-directory: .
       - run: bash ci/dependencies --tools-only
         if: inputs.reuse_base_run_id == ''
       - name: Build the pinned base without a container daemon
         if: inputs.reuse_base_run_id == ''
         run: |
           mkdir -p "out/base$SUFFIX"
-          sudo "$PWD/.venv/bin/python" build_base.py --native --system "$SYSTEM" --arch "$ARCH" \
-            --output "out/base$SUFFIX/base.tar.gz"
-          tar -C out -czf "out/$SYSTEM-base$SUFFIX.tar.gz" "base$SUFFIX"
+          sudo "$PWD/.venv/bin/python" build_base.py --native --arch "$ARCH" --output "out/base$SUFFIX/base.tar.gz"
+          tar -C out -czf "out/alpine-base$SUFFIX.tar.gz" "base$SUFFIX"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: out/${{ matrix.system }}-base${{ matrix.suffix }}.tar.gz
+          path: alpine/out/alpine-base${{ matrix.suffix }}.tar.gz
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
@@ -188,7 +189,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: minimal-{base,base-armv7,boot-inputs}
-          path: out/downloads
+          path: alpine/out/downloads
           merge-multiple: true
       - run: bash ci/dependencies
       - name: Assemble, audit and stage hosted assets
@@ -237,14 +238,15 @@ jobs:
           cp out/release-armv7/build-receipt.json out/publication/build-receipt-armv7.json
           cp out/base-armv7/base.tar.gz out/publication/base-armv7.tar.gz
           cp out/base-armv7/base.tar.gz.json out/publication/base-armv7.tar.gz.json
-          git archive --format=tar.gz -o out/publication/minimal-linux-source.tar.gz HEAD
+          # The source: the whole repository, as each release before the move into alpine/.
+          git -C .. archive --format=tar.gz -o "$PWD/out/publication/minimal-linux-source.tar.gz" HEAD
           (cd out/publication && sha256sum ./* > ../SHA256SUMS && mv ../SHA256SUMS .)
       - name: Attest public build
         if: toJSON(github.event.repository.private) == 'false'
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: out/publication/*
+          subject-path: alpine/out/publication/*
       - name: Include public attestation bundle
         if: toJSON(github.event.repository.private) == 'false'
         env:
@@ -253,96 +255,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: minimal-release-assets
-          path: out/publication/*
+          path: alpine/out/publication/*
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
-  debian:
-    # Minimal Debian: its own release beside Minimal Alpine's (tag debian-TAG), only its root.
-    needs: [test, orchard, base]
-    env:
-      HARDWARE_TAG: ${{ needs.orchard.outputs.tag }}
-      ORCHARD_BUILD_NATIVE: '1'
-      ORCHARD_BUILD_ENV_ID: ubuntu-24.04-arm-root-image
-    runs-on: ubuntu-24.04-arm
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-      artifact-metadata: write
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - uses: actions/download-artifact@v4
-        with:
-          name: minimal-base-debian
-          path: out/downloads
-      - run: bash ci/dependencies --tools-only
-      - name: Assemble, audit and stage hosted assets
-        env:
-          REF_NAME: ${{ github.ref_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          . .venv/bin/activate
-          tar -xzf out/downloads/debian-base-debian.tar.gz -C out
-          VERSION="preview-$RUN_ID"
-          TAG="debian-v$VERSION"
-          if [[ "$REF_TYPE" == tag ]]; then TAG="debian-$REF_NAME"; VERSION="${REF_NAME#v}"; fi
-          python build_debian.py --base out/base-debian/base.tar.gz --base-receipt out/base-debian/base.tar.gz.json \
-            --orchard .orchard --version "$VERSION" --output out/release-debian
-          python audit.py out/release-debian --orchard .orchard
-          python -m orchard.manifests --verify-local out/release-debian/index.toml
-          python -m orchard.image.publish --distro minimal-linux --tag "$TAG" \
-            --release-dir out/release-debian --output out/publication
-          cp out/release-debian/rootfs.json out/release-debian/build-receipt.json out/release-debian/audit.json \
-            out/base-debian/* out/publication/
-          git archive --format=tar.gz -o out/publication/minimal-linux-source.tar.gz HEAD
-          (cd out/publication && sha256sum ./* > ../SHA256SUMS && mv ../SHA256SUMS .)
-      - name: Attest public build
-        if: toJSON(github.event.repository.private) == 'false'
-        id: attest
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
-          subject-path: out/publication/*
-      - name: Include public attestation bundle
-        if: toJSON(github.event.repository.private) == 'false'
-        env:
-          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
-        run: cp "$BUNDLE_PATH" "out/publication/minimal-debian-build.sigstore.jsonl"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: minimal-debian-release-assets
-          path: out/publication/*
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 2
-  debian-draft:
-    if: github.ref_type == 'tag'
-    needs: debian
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: minimal-debian-release-assets
-          path: assets
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: debian-${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-        # Never the repository's latest release: that is Minimal Alpine's (the app's stable channel).
-        run: |
-          gh release create "$TAG" assets/* --draft --latest=false --target "$SHA" --title "Minimal Debian ${TAG#debian-}" \
-            --notes 'Experimental image. Automated build/audit checks do not replace physical-device qualification.'
   draft:
     if: github.ref_type == 'tag'
     needs: assets
@@ -356,6 +272,7 @@ jobs:
           path: assets
       - name: Create draft release
         if: github.ref_type == 'tag'
+        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

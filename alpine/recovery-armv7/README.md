@@ -5,7 +5,7 @@ Wi-Fi) use an ARMv7 recovery environment. Build its Alpine package base in an
 ARM64 Podman environment:
 
 ```sh
-python3 armv7/build-base.py --output /absolute/new/alpine-base.tar
+python3 recovery-armv7/build-base.py --output /absolute/new/alpine-base.tar
 ```
 
 Pass `--no-cache` to refresh the package layer. Each build uses its returned

@@ -1,0 +1,195 @@
+# Debian (debian/): a release of its root for every tag debian-vX.Y.Z, never the repository's
+# latest release (that is Minimal Alpine's, the app's stable channel for Minimal Linux).
+# tests.yml tests every pull request.
+name: Debian
+on:
+  push:
+    tags: ['debian-v*']
+  workflow_dispatch:
+    inputs:
+      hardware_tag:
+        description: Published orchard build (release, dev build or dev, the newest) supplying its producers
+        required: true
+        default: dev
+      reuse_base_run_id:
+        description: Exact prior run supplying the unchanged Debian base
+        required: false
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    working-directory: debian
+env:
+  HARDWARE_TAG: ${{ inputs.hardware_tag || 'dev' }}
+jobs:
+  orchard:
+    # The orchard build this run makes the root with (its producers), resolved once for every
+    # job: dev becomes the newest dev-YYYYMMDD.HHMM, a tag stays as it is. The release carries
+    # nothing of orchard's and links none of its files.
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - id: resolve
+        working-directory: .
+        run: |
+          tag="$HARDWARE_TAG"
+          if [[ "$tag" == dev ]]; then
+            tag=$(timeout 60 curl -fsSL --retry 3 https://github.com/OrchardLinux/orchard/releases/download/dev/latest.json |
+              python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
+          fi
+          echo "orchard $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
+        working-directory: .
+        env:
+          TAG: ${{ github.ref_name }}
+        run: '[[ "$TAG" =~ ^debian-v[A-Za-z0-9][A-Za-z0-9._-]*$ ]]'
+      # Tests follow orchard main; builds use the pinned orchard build (ci/dependencies).
+      - run: bash ci/dependencies
+        env:
+          ORCHARD_REF: main
+      - run: .venv/bin/python -m unittest discover -s tests -v
+  base:
+    # Debian 13 arm64: mmdebstrap in the pinned Debian image, natively as root in a chroot.
+    needs: [test, orchard]
+    env:
+      HARDWARE_TAG: ${{ needs.orchard.outputs.tag }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Reuse the unchanged base
+        if: inputs.reuse_base_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: debian-base
+          path: debian/out
+          run-id: ${{ inputs.reuse_base_run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v4
+        if: inputs.reuse_base_run_id == ''
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: inputs.reuse_base_run_id == ''
+        with:
+          python-version: '3.14'
+      - run: sudo apt-get update && sudo apt-get install -y skopeo umoci
+        if: inputs.reuse_base_run_id == ''
+        working-directory: .
+      - run: bash ci/dependencies
+        if: inputs.reuse_base_run_id == ''
+      - name: Build the pinned base without a container daemon
+        if: inputs.reuse_base_run_id == ''
+        run: |
+          mkdir -p out/base
+          sudo "$PWD/.venv/bin/python" build_base.py --native --arch aarch64 --output out/base/base.tar.gz
+          tar -C out -czf out/debian-base.tar.gz base
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-base
+          path: debian/out/debian-base.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+  assets:
+    needs: [test, orchard, base]
+    env:
+      HARDWARE_TAG: ${{ needs.orchard.outputs.tag }}
+      # The root image keeps its owners: as root, directly on this runner.
+      ORCHARD_BUILD_NATIVE: '1'
+      ORCHARD_BUILD_ENV_ID: ubuntu-24.04-arm-root-image
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: debian-base
+          path: debian/out/downloads
+      - run: bash ci/dependencies
+      - name: Assemble, audit and stage hosted assets
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          . .venv/bin/activate
+          tar -xzf out/downloads/debian-base.tar.gz -C out
+          VERSION="preview-$RUN_ID"
+          TAG="debian-v$VERSION"
+          if [[ "$REF_TYPE" == tag ]]; then TAG="$REF_NAME"; VERSION="${TAG#debian-v}"; fi
+          python build.py --base out/base/base.tar.gz --base-receipt out/base/base.tar.gz.json \
+            --orchard .orchard --version "$VERSION" --output out/release
+          python audit.py out/release --orchard .orchard
+          python -m orchard.manifests --verify-local out/release/index.toml
+          # Its URLs name this repository's releases.
+          python -m orchard.image.publish --distro debian --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
+            --release-dir out/release --output out/publication
+          cp out/release/rootfs.json out/release/build-receipt.json out/release/audit.json out/base/* out/publication/
+          # The source: the whole repository, as each release before the move into debian/.
+          git -C .. archive --format=tar.gz -o "$PWD/out/publication/debian-source.tar.gz" HEAD
+          (cd out/publication && sha256sum ./* > ../SHA256SUMS && mv ../SHA256SUMS .)
+      - name: Attest public build
+        if: toJSON(github.event.repository.private) == 'false'
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: debian/out/publication/*
+      - name: Include public attestation bundle
+        if: toJSON(github.event.repository.private) == 'false'
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE_PATH" "out/publication/debian-build.sigstore.jsonl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-release-assets
+          path: debian/out/publication/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+  draft:
+    if: github.ref_type == 'tag'
+    needs: assets
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: debian-release-assets
+          path: assets
+      - name: Create draft release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        # Never the repository's latest release: that is Minimal Alpine's (the app's stable channel).
+        run: |
+          gh release create "$TAG" assets/* --draft --verify-tag --latest=false --title "Debian ${TAG#debian-}" \
+            --notes 'Experimental image. Automated build/audit checks do not replace physical-device qualification.'

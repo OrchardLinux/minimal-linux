@@ -1,0 +1,36 @@
+# Every distribution's own tests, in its own directory, on every pull request and push to main.
+# The builds and releases are each distribution's own workflow (alpine.yml, debian.yml).
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [alpine, debian]
+        python: ['3.11', '3.14']
+    defaults:
+      run:
+        working-directory: ${{ matrix.distribution }}
+    env:
+      HARDWARE_TAG: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # Tests follow orchard main; builds use the pinned orchard build (ci/dependencies).
+      - name: Install orchard main
+        env:
+          ORCHARD_REF: main
+        run: |
+          if [[ "${{ matrix.distribution }}" == alpine ]]; then bash ci/dependencies --tools-only; else bash ci/dependencies; fi
+      - run: .venv/bin/python -m unittest discover -s tests -v

@@ -1,5 +1,6 @@
-"""Minimal Debian: its base recipe, root, release manifest and audit, from a fake base. No builds."""
+"""Debian: its base recipe, root, release manifest and audit, from a fake base. No builds."""
 import importlib.util
+import inspect
 import io
 import json
 from pathlib import Path
@@ -23,9 +24,9 @@ def load(name, path):
     return module
 
 
-debian = load('minimal_debian', 'build_debian.py')
-audit = load('minimal_audit', 'audit.py')
-base = load('base_builder', 'build_base.py')
+debian = load('debian_build', 'build.py')
+audit = load('debian_audit', 'audit.py')
+base = load('debian_base', 'build_base.py')
 ROOT_MAP = {'format': 1, 'block_size': 4096, 'blocks': 219_727, 'restored_bytes': 300_000_000, 'ranges': []}
 STATUS = ''.join(f'Package: {name}\nStatus: install ok installed\n\n'
                  for name in ('systemd', 'openssh-server', 'python3', 'e2fsprogs', 'dosfstools', 'sudo'))
@@ -33,7 +34,7 @@ WANTS = 'etc/systemd/system/'
 
 
 def fake_base(path):
-    """A Debian base as build_base.py --system debian leaves it, with what the audit looks at."""
+    """A Debian base as build_base.py leaves it, with what the audit looks at."""
     files = {
         'etc/debian_version': b'13.8\n', 'etc/apt/sources.list.d/debian.sources': b'Suites: trixie trixie-updates\n',
         'usr/bin/dpkg': b'\x7fELF\x02\x01\x01' + bytes(11) + b'\xb7\x00', 'var/lib/dpkg/status': STATUS.encode(),
@@ -76,7 +77,7 @@ def fake_base(path):
 
 
 def release(output, version='0.1.0'):
-    """The release build_debian.py writes, with a fake block image in place of orchard's."""
+    """The release build.py writes, with a fake block image in place of orchard's."""
     receipt = fake_base(output / 'base.tar.gz')
     release = output / 'release'
     release.mkdir()
@@ -109,9 +110,9 @@ class DebianRelease(unittest.TestCase):
                 self.assertEqual(read('etc/hostname'), b'orchard-debian\n')
                 self.assertEqual(archive.getmember(WANTS + 'multi-user.target.wants/orchard-ready.service').linkname,
                                  '/usr/lib/systemd/system/orchard-ready.service')
-                # Minimal Alpine's helpers, unchanged.
-                self.assertEqual(read('usr/libexec/minimal-console'),
-                                 (PROJECT / 'system/overlay/usr/libexec/minimal-console').read_bytes())
+                self.assertEqual(read('usr/libexec/orchard-console'),
+                                 (PROJECT / 'overlay/usr/libexec/orchard-console').read_bytes())
+                self.assertTrue(archive.getmember('usr/libexec/orchard-ready').mode & 0o111)
             self.assertNotIn('dev/null', names)
             self.assertIn('usr/share/keyrings/orchardlinux-packages.gpg', names)
             self.assertEqual(audit.audit(output)['system'], 'debian')
@@ -137,7 +138,7 @@ class DebianRelease(unittest.TestCase):
             output, _, path = release(Path(directory))
             manifest = tomllib.loads(path.read_text())
             self.assertEqual((manifest['distro'], manifest['name'], manifest['architecture']),
-                             ('minimal-linux', 'Minimal Debian', 'aarch64'))
+                             ('debian', 'Debian', 'aarch64'))
             self.assertEqual(manifest['install'], {
                 'default_root': '/debian', 'base': 'dpkg', 'ready': '/run/orchard-ready',
                 'minimum_bytes': 1_500_000_000, 'recommended_bytes': 4_000_000_000,
@@ -145,15 +146,19 @@ class DebianRelease(unittest.TestCase):
             self.assertNotIn('logo', manifest)
             self.assertFalse(audit.ORCHARDS & manifest.keys())
             validate_dpkg(self, manifest)
-            hosted = tomllib.loads(publish(output, 'debian-v0.1.0', Path(directory) / 'hosted',
-                                           distro='minimal-linux').read_text())
+            if 'repository' not in inspect.signature(publish).parameters:
+                self.skipTest("this orchard's publish has no --repository yet: its URLs would name "
+                              'OrchardLinux/debian')
+            hosted = tomllib.loads(publish(output, 'debian-v0.1.0', Path(directory) / 'hosted', distro='debian',
+                                           repository='OrchardLinux/distributions').read_text())
+            self.assertEqual(hosted['distro'], 'debian')
             self.assertEqual(hosted['release']['url'],
-                             'https://github.com/OrchardLinux/minimal-linux/releases/download/debian-v0.1.0/release.toml')
+                             'https://github.com/OrchardLinux/distributions/releases/download/debian-v0.1.0/release.toml')
 
 
 class DebianBase(unittest.TestCase):
     def test_the_recipe_builds_trixie_with_mmdebstrap_and_no_kernel(self):
-        recipe = (PROJECT / 'system/debian/install-base').read_text()
+        recipe = (PROJECT / 'base/install-base').read_text()
         self.assertIn('mmdebstrap --variant=minbase --mode=root', recipe)
         self.assertIn('trixie /debroot', recipe)
         # /proc is mounted fresh, never bind-mounted from the host (the shared Podman machine).
@@ -178,14 +183,13 @@ class DebianBase(unittest.TestCase):
                  patch.object(base.shutil, 'which', return_value='/tool'), \
                  patch.object(base.os, 'mknod', side_effect=lambda path, *_: Path(path).touch(), create=True), \
                  patch.object(base.subprocess, 'run', side_effect=run):
-                root, image = base.native_root(work, 'aarch64', 'debian')
+                root, image = base.native_root(work)
             self.assertEqual(root, work / 'bundle/rootfs/debroot')
             self.assertTrue(image.startswith('docker.io/library/debian@sha256:'))
             self.assertIn('mmdebstrap', commands[5][-1])
 
     def test_debian_has_no_armv7_base_yet(self):
-        with self.assertRaisesRegex(ValueError, 'No armv7 base for debian'):
-            base.spec_of('debian', 'armv7')
+        self.assertEqual(sorted(base.ARCHITECTURES), ['aarch64'])
 
 
 if __name__ == '__main__':

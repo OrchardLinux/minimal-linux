@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
-HELPERS = PROJECT / 'system/overlay/usr/libexec'
+HELPERS = PROJECT / 'overlay/usr/libexec'
 
 
 def load(name):

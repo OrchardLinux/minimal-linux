@@ -1,4 +1,4 @@
-"""This checkout as an orchard distribution: orchard.toml and its build entry. No builds."""
+"""This directory as an orchard distribution: orchard.toml and its build entry. No builds."""
 import importlib.util
 from pathlib import Path
 import unittest

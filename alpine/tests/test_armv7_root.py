@@ -43,15 +43,15 @@ def elf(arch):
 class Recipe(unittest.TestCase):
     def test_runs_no_armv7_code(self):
         """Packages are unpacked by the arm64 apk without their scripts; nothing chroots into the root."""
-        recipe = (PROJECT / 'system/armv7/install-base').read_text()
+        recipe = (PROJECT / 'base/armv7/install-base').read_text()
         self.assertIn('--arch armv7', recipe)
         self.assertIn('--no-scripts', recipe)
         self.assertNotIn('chroot', recipe)
         self.assertNotIn('qemu', recipe.lower())
         self.assertNotIn('binfmt', recipe)
-        containerfile = (PROJECT / 'system/armv7/Containerfile').read_text()
+        containerfile = (PROJECT / 'base/armv7/Containerfile').read_text()
         self.assertEqual(containerfile.split('FROM ')[1].split()[0],
-                         (PROJECT / 'system/Containerfile').read_text().split('FROM ')[1].split()[0],
+                         (PROJECT / 'base/Containerfile').read_text().split('FROM ')[1].split()[0],
                          'both roots come from the one pinned arm64 Alpine image')
 
     def test_same_services_as_the_arm64_root(self):
@@ -60,16 +60,16 @@ class Recipe(unittest.TestCase):
             text = (PROJECT / path).read_text().replace('\\\n', ' ')
             line = next(line for line in text.splitlines() if ' add ' in line and 'apk ' in line)
             return set(line.split(' add ', 1)[1].split()) - {'--no-cache'}
-        arm64 = packages('system/install-base') - {'merge-usr'}
-        self.assertLessEqual(arm64, packages('system/armv7/install-base'))
-        self.assertLessEqual({'dropbear', 'busybox-extras'}, packages('system/armv7/install-base'))
+        arm64 = packages('base/install-base') - {'merge-usr'}
+        self.assertLessEqual(arm64, packages('base/armv7/install-base'))
+        self.assertLessEqual({'dropbear', 'busybox-extras'}, packages('base/armv7/install-base'))
 
 
     def test_both_roots_list_orchards_apk_repository(self):
         """The installed system keeps getting orchard's kernel package; the build itself uses only Alpine's."""
         line = 'echo ' + audit.REPOSITORY.decode() + ' >> '
-        for path, target in (('system/install-base', '/etc/apk/repositories'),
-                             ('system/armv7/install-base', '"$root/etc/apk/repositories"')):
+        for path, target in (('base/install-base', '/etc/apk/repositories'),
+                             ('base/armv7/install-base', '"$root/etc/apk/repositories"')):
             with self.subTest(recipe=path):
                 recipe = (PROJECT / path).read_text()
                 self.assertIn(line + target + '\n', recipe)
@@ -93,7 +93,7 @@ class Selection(unittest.TestCase):
             self.assertEqual(snapshot.platforms(directory), {'apple-16k': 'aarch64', 'apple-armv7': 'armv7'})
 
     def test_base_receipt_records_the_architecture(self):
-        self.assertEqual(base.ARCHITECTURES['armv7']['recipe'], 'system/armv7')
+        self.assertEqual(base.ARCHITECTURES['armv7']['recipe'], 'base/armv7')
         self.assertEqual(base.ARCHITECTURES['armv7']['root'], '/armroot')
 
     def test_pinning_without_orchards_arm64_tools(self):

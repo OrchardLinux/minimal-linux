@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""One Minimal Debian release: Debian 13 "trixie" with systemd, the root as a block image.
+"""One Debian release: Debian 13 "trixie" with systemd, the root as a block image.
 
-The same role as Minimal Alpine (build.py): a headless base system, only its root. The root
+Its Base edition: a headless system, only its root, Debian's own packages with Orchard's few
+additions (the overlay: boot and USB services, SSH's settings, Orchard's apt source). The root
 holds no kernel: the installer takes everything else from the build of orchard the user
 chooses, and installs the kernel as the root's package (linux-orchard-PLATFORM, a .deb from
 OrchardLinux/packages) with dpkg -i; the root's apt keeps updating it from Orchard's apt
@@ -17,20 +18,16 @@ import shutil
 import tarfile
 import tempfile
 
-from build import receipt, space, table
 from snapshot import command as orchard_command, revision as orchard_revision, root as orchard_root, sha
 
 PROJECT = Path(__file__).resolve().parent
-OVERLAY = PROJECT / 'system/debian/overlay'
-# Minimal Alpine's helpers the Debian root runs unchanged (system/overlay): the hardware check,
-# and the splash clear and console on tty1.
-SHARED = ('usr/libexec/minimal-check-platform', 'usr/libexec/minimal-clear-splash', 'usr/libexec/minimal-console')
+OVERLAY = PROJECT / 'overlay'
 # Debian's architecture name of each root architecture.
 ARCHITECTURES = {'aarch64': 'arm64'}
 # The Orchard apt repository's public key (OrchardLinux/packages keys/orchardlinux-packages.gpg, a
 # binary keyring; fingerprint D0B2F26BF9B185A82440FF51EA8237D68F89C064). The kernel package installs
 # the same file.
-KEYRING = PROJECT / 'system/debian/keys/orchardlinux-packages.gpg'
+KEYRING = PROJECT / 'keys/orchardlinux-packages.gpg'
 KEYRING_PATH = 'usr/share/keyrings/orchardlinux-packages.gpg'
 REPOSITORY = 'https://github.com/OrchardLinux/packages/releases/download/debian-{arch}/'
 # Our units, started on every boot (systemctl enable, as files).
@@ -52,8 +49,6 @@ def overlay(arch, version):
         if path.is_file():
             name = path.relative_to(OVERLAY).as_posix()
             result[name] = (path.read_bytes(), 0o755 if name.startswith('usr/libexec/') else 0o644)
-    for name in SHARED:
-        result[name] = ((PROJECT / 'system/overlay' / name).read_bytes(), 0o755)
     result.update({
         'etc/apt/sources.list.d/orchard.sources': (sources(arch).encode(), 0o644),
         'etc/orchard/release.json': (json.dumps({'protocol': 1, 'release': version}).encode(), 0o644),
@@ -141,17 +136,43 @@ def root_archive(base, base_receipt, output, version, arch='aarch64'):
     return result
 
 
+def table(name, row):
+    return '\n[' + name + ']\n' + ''.join(k + ' = ' + json.dumps(v) + '\n' for k, v in row.items())
+
+
+def receipt(path):
+    return {'file': path.name, 'bytes': path.stat().st_size, 'sha256': sha(path)}
+
+
+GIB = 1 << 30
+# Room on top of the installed root for what updates add (orchard docs/distribution-contract.md,
+# Space a system needs): apt unpacks a package's new files beside the old ones until it is done.
+UPDATE_ROOM = GIB
+STEP = 500_000_000          # minimum_bytes is rounded up to half gigabytes
+RECOMMENDED = 4_000_000_000
+
+
+def space(root_map):
+    """[install]'s minimum_bytes and recommended_bytes, from the root as built (ROOT_MAP, the
+    image's root.map.json): what it restores plus the update room, never less than its file
+    system, rounded up to half a gigabyte; and the recommendation, never below that."""
+    record = json.loads(Path(root_map).read_text())
+    restored, filesystem = record['restored_bytes'], record['blocks'] * record['block_size']
+    minimum = -(-max(restored + UPDATE_ROOM, filesystem) // STEP) * STEP
+    return {'minimum_bytes': minimum, 'recommended_bytes': max(RECOMMENDED, minimum)}
+
+
 def manifests(output, version, root, arch='aarch64'):
     """release.toml (orchard's schema 2) and the index that pins it: the root and how to install it.
 
-    ROOT is orchard.image.root_image's table. distro is this repository's (orchard.toml name);
-    the system is Minimal Debian, installed beside other systems in /debian by default.
+    ROOT is orchard.image.root_image's table. distro is orchard.toml's name; the system is
+    Debian, installed beside other systems in /debian by default.
     """
-    document = ('schema = 2\nkind = "orchard.install"\ndistro = "minimal-linux"\n'
-                'name = "Minimal Debian"\nversion = ' + json.dumps(version) + '\n'
+    document = ('schema = 2\nkind = "orchard.install"\ndistro = "debian"\n'
+                'name = "Debian"\nversion = ' + json.dumps(version) + '\n'
                 'architecture = ' + json.dumps(arch) + '\n')
     # base = "dpkg": the installer installs orchard's kernel .deb with the root's dpkg.
-    # ready: minimal-debian-ready's file, once SSH, the USB network and serial console are up.
+    # ready: orchard-ready's file, once SSH, the USB network and serial console are up.
     document += table('install', {'default_root': '/debian', 'base': 'dpkg', 'ready': '/run/orchard-ready',
                                   **space(output / 'root.map.json')})
     # The one regular user gets its password at install (it is in the sudo group); no lock
@@ -162,7 +183,7 @@ def manifests(output, version, root, arch='aarch64'):
     document += table('root.map', root['map'])
     path = output / 'release.toml'
     path.write_text(document)
-    (output / 'index.toml').write_text('schema = 2\nkind = "orchard.index"\ndistro = "minimal-linux"\n'
+    (output / 'index.toml').write_text('schema = 2\nkind = "orchard.index"\ndistro = "debian"\n'
                                        + table('release', receipt(path)))
     return path
 
@@ -186,7 +207,7 @@ def main():
         orchard_command(orchard, 'image.root_image', output / 'rootfs.tar.gz', '--output', output)
         root = json.loads((output / 'root-image.json').read_text())
         manifests(output, args.version, root, args.arch)
-        (output / 'build-receipt.json').write_text(json.dumps({'distro': 'minimal-linux', 'system': 'debian',
+        (output / 'build-receipt.json').write_text(json.dumps({'distro': 'debian', 'system': 'debian',
             'version': args.version, 'architecture': args.arch, 'orchard': orchard_revision(orchard),
             'base': json.loads(args.base_receipt.read_text()),
             'physical_device_operations_performed': False, 'hardware_validated': False}, indent=2) + '\n')
