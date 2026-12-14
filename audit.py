@@ -72,7 +72,9 @@ def audit(directory):
             assert m.isfile() or m.isdir() or m.issym() or m.islnk()
             # Everything is root's but the one user's home.
             assert m.uid == 0 or m.name == 'home/tablet' or m.name.startswith('home/tablet/'), m.name
-            assert m.issym() or not m.mode & 0o6000
+            # No setuid or setgid file but doas (root's, the user's way to root); no sudo.
+            assert m.issym() or not m.mode & 0o6000 or (m.name == 'usr/bin/doas' and m.isfile() and
+                                                        m.mode & 0o7777 == 0o4755), m.name
             assert not m.name.startswith(('etc/omarchy', 'usr/lib/systemd',
                                           'usr/bin/sudo', 'usr/libexec/omarchy-', 'usr/lib/modules/'))
             data = archive.extractfile(m).read() if m.isfile() else None
@@ -117,6 +119,10 @@ def audit(directory):
     assert any(line.startswith('messagebus:') for line in entries['etc/passwd'][0].decode().splitlines())
     groups = {row.split(':')[0]: row.split(':')[3].split(',') for row in entries['etc/group'][0].decode().splitlines()}
     assert 'tablet' in groups['netdev'], 'the user runs iwctl'
+    # The user acts as root with doas, as wheel, by the one rule; root itself stays locked.
+    assert entries['usr/bin/doas'][1] & 0o7777 == 0o4755 and 'etc/doas.conf' in entries
+    assert entries['etc/doas.d/orchard.conf'][0] == b'permit persist :wheel\n'
+    assert 'tablet' in groups['wheel'], 'the user runs doas'
     assert json.loads(entries['etc/orchard/release.json'][0])['release'] == record['release']
     assert 'usr/libexec/minimal-linux/image_policy.py' in entries
     users = [line.split(':') for line in entries['etc/passwd'][0].decode().splitlines()]
