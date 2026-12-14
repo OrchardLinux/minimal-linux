@@ -114,6 +114,13 @@ def audit(directory):
         assert name in entries, name
     for service in ('dbus', 'iwd'):
         assert entries['etc/runlevels/default/' + service][2] == '/etc/init.d/' + service, service
+    # Keyboards: BlueZ on every boot (bluetoothctl for orchard-pair), and the console's touch
+    # keyboard, orchard's platform service, whose OpenRC script the kernel package brings.
+    for name in ('usr/lib/bluetooth/bluetoothd', 'usr/bin/bluetoothctl', 'etc/init.d/bluetooth'):
+        assert name in entries, name
+    assert entries['etc/runlevels/default/bluetooth'][2] == '/etc/init.d/bluetooth'
+    assert entries['etc/init.d/orchard-keyboard'][2] == '/usr/lib/orchard/openrc/orchard-keyboard'
+    assert entries['etc/runlevels/default/orchard-keyboard'][2] == '/etc/init.d/orchard-keyboard'
     iwd = entries['etc/iwd/main.conf'][0].decode().splitlines()
     assert 'EnableNetworkConfiguration=true' in iwd and 'NameResolvingService=resolvconf' in iwd
     assert any(line.startswith('messagebus:') for line in entries['etc/passwd'][0].decode().splitlines())

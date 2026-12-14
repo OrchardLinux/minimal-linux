@@ -150,9 +150,16 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
             member = tarfile.TarInfo('etc/init.d/orchard-buttons')
             member.type, member.mode, member.linkname = tarfile.SYMTYPE, 0o777, '/usr/lib/orchard/openrc/orchard-buttons'
             add(member)
-            # iwd (Wi-Fi, Alpine's service) needs dbus; neither holds up the others.
+            # The touch keyboard on the console is orchard's platform service (docs/keyboards.md in
+            # orchard): its OpenRC script comes with the platform layer, the kernel package.
+            parents('etc/init.d/orchard-keyboard')
+            member = tarfile.TarInfo('etc/init.d/orchard-keyboard')
+            member.type, member.mode, member.linkname = tarfile.SYMTYPE, 0o777, '/usr/lib/orchard/openrc/orchard-keyboard'
+            add(member)
+            # iwd (Wi-Fi, Alpine's service) and bluetooth (BlueZ, Bluetooth keyboards) need dbus;
+            # none holds up the others.
             for service in ('orchard-platform', 'orchard-usb', 'orchard-ssh', 'orchard-buttons',
-                            'orchard-splash', 'orchard-ready', 'dbus', 'iwd'):
+                            'orchard-splash', 'orchard-ready', 'orchard-keyboard', 'dbus', 'iwd', 'bluetooth'):
                 name = 'etc/runlevels/default/' + service
                 parents(name)
                 member = tarfile.TarInfo(name)

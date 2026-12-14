@@ -27,6 +27,20 @@ doas apk update && doas apk upgrade   # Alpine's updates and Orchard's kernel
 Root stays locked: `tablet` acts as root with doas, Alpine's own tool, as a member of
 `wheel` (`/etc/doas.d/orchard.conf`: `permit persist :wheel`).
 
+## Keyboards
+
+- **Touch keyboard**: on the console from boot, at the bottom of the screen; the console
+  shrinks to fit above it and it turns with the screen. Press Home, or both volume buttons
+  together, to hide it or bring it back (`doas orchard-keyboard` does the same). It is
+  Orchard's ([docs/keyboards.md](https://github.com/OrchardLinux/orchard/blob/main/docs/keyboards.md)),
+  postmarketOS's buffyboard, and comes with the kernel package.
+- **Bluetooth keyboard**: `doas orchard-pair` scans, lists the keyboards found, pairs the one
+  you pick (type the code it shows on the keyboard, then Enter) and trusts it, so it connects
+  again on every boot. BlueZ runs on every boot; `bluetoothctl` is there for anything else.
+  Which boards' Bluetooth works: Orchard's device data, which the installer shows.
+- **USB keyboard**: through Apple's Lightning to USB Camera Adapter (or a USB-C adapter), on
+  boards whose USB host works. A plain USB-C-to-Lightning cable cannot power one.
+
 ## Local development
 
 This repository is a distribution on top of

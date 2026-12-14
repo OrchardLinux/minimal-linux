@@ -13,7 +13,7 @@ cp /etc/apk/repositories "$root/etc/apk/repositories"
 apk --root "$root" --arch armv7 --initdb --no-scripts --no-cache --keys-dir /etc/apk/keys add \
   alpine-baselayout alpine-keys alpine-release apk-tools busybox musl-utils \
   openrc python3 bash kmod util-linux e2fsprogs e2fsprogs-extra dosfstools openssh-client-default shadow openssl \
-  iwd iwd-openrc dbus dbus-openrc openresolv doas dropbear busybox-extras
+  iwd iwd-openrc dbus dbus-openrc openresolv doas bluez bluez-openrc dropbear busybox-extras
 # Arm64 helpers for the steps below; they change only the builder.
 apk add --no-cache merge-usr shadow tar
 # What the skipped package scripts do on a fresh install, as files:
@@ -64,6 +64,7 @@ test "$(readlink "$root/bin")" = usr/bin
 test "$(readlink "$root/sbin")" = usr/sbin
 test -x "$root/usr/bin/busybox" -a -L "$root/usr/bin/ls" -a -L "$root/usr/sbin/getty"
 test -e "$root/usr/lib/ld-musl-armhf.so.1"
+test -x "$root/usr/lib/bluetooth/bluetoothd" -a -x "$root/usr/bin/bluetoothctl" -a -e "$root/etc/init.d/bluetooth"
 test -x "$root/usr/libexec/iwd" -a -x "$root/usr/bin/iwctl" -a -e "$root/etc/init.d/iwd" -a -e "$root/etc/init.d/dbus"
 test -x "$root/usr/sbin/resolvconf"
 test -u "$root/usr/bin/doas" -a -e "$root/etc/doas.conf"
