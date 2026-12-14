@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Build a system's base from signed packages: Podman locally, native OCI/chroot in CI.
-
-Alpine (aarch64, armv7) from its pinned image and apk; Debian (aarch64) with mmdebstrap from
-Debian's mirrors, run in its pinned image.
-"""
+"""Build a signed-package Alpine base with Podman locally or native OCI/chroot in CI."""
 import argparse
 import gzip
 import json
@@ -29,37 +25,20 @@ ARCHITECTURES = {
               'base': 'Alpine 3.24 armv7, unpacked by arm64 apk without package scripts, merged-/usr, '
                       'signed APK repositories'},
 }
-# Minimal Debian: mmdebstrap (in the pinned Debian image) builds the root into /debroot from
-# Debian's signed mirrors. It mounts /proc in that root, so its container runs privileged.
-DEBIAN = {
-    'aarch64': {'recipe': 'system/debian', 'root': '/debroot', 'privileged': True,
-                'base': 'Debian 13 (trixie) arm64 by mmdebstrap, merged-/usr, signed Debian mirrors'},
-}
-SYSTEMS = {'alpine': ARCHITECTURES, 'debian': DEBIAN}
 
 
-def spec_of(system, arch):
-    if arch not in SYSTEMS[system]:
-        raise ValueError(f'No {arch} base for {system}')
-    return SYSTEMS[system][arch]
-
-
-def pinned(recipe):
-    """The one digest-pinned image RECIPE's Containerfile starts FROM."""
-    matches = re.findall(r'^FROM (\S+@sha256:[0-9a-f]{64})$', (recipe / 'Containerfile').read_text(), re.MULTILINE)
-    if len(matches) != 1:
-        raise ValueError('Expected one digest-pinned base image')
-    return matches[0]
-
-
-def native_root(work, arch='aarch64', system='alpine'):
+def native_root(work, arch='aarch64'):
     if os.geteuid() != 0 or platform.system() != 'Linux' or platform.machine() not in ('aarch64', 'arm64'):
         raise ValueError('Native base builds require Linux ARM64 as root')
     for tool in ('skopeo', 'umoci', 'chroot', 'tar', 'mount', 'umount'):
         if not shutil.which(tool):
             raise ValueError('Missing native base tool: ' + tool)
-    recipe = PROJECT / spec_of(system, arch)['recipe']
-    image = pinned(recipe)
+    recipe = PROJECT / ARCHITECTURES[arch]['recipe']
+    containerfile = (recipe / 'Containerfile').read_text()
+    matches = re.findall(r'^FROM (\S+@sha256:[0-9a-f]{64})$', containerfile, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError('Expected one digest-pinned Alpine base')
+    image = matches[0]
     oci = str(work / 'oci') + ':base'
     subprocess.run(['skopeo', 'copy', '--override-arch', 'arm64', 'docker://' + image, 'oci:' + oci], check=True)
     subprocess.run(['umoci', 'unpack', '--image', oci, str(work / 'bundle')], check=True)
@@ -99,7 +78,7 @@ def native_root(work, arch='aarch64', system='alpine'):
             resolver.unlink(missing_ok=True)
             if present:
                 backup.rename(resolver)
-    return root / spec_of(system, arch)['root'].lstrip('/'), image
+    return root / ARCHITECTURES[arch]['root'].lstrip('/'), image
 
 
 def export(command, path):
@@ -120,31 +99,20 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--native', action='store_true', help='use pinned OCI extraction and native chroot, without Podman')
     parser.add_argument('--arch', choices=sorted(ARCHITECTURES), default='aarch64', help='userspace architecture')
-    parser.add_argument('--system', choices=sorted(SYSTEMS), default='alpine', help='the system whose base this is')
     args = parser.parse_args()
-    try:
-        spec = spec_of(args.system, args.arch)
-    except ValueError as error:
-        parser.error(str(error))
-    recipe = PROJECT / spec['recipe']
+    target = ARCHITECTURES[args.arch]
+    recipe = PROJECT / target['recipe']
     receipt = args.output.with_suffix(args.output.suffix + '.json')
     if args.output.exists() or args.output.is_symlink() or receipt.exists() or receipt.is_symlink():
         parser.error('Choose a new base output path')
     args.output.parent.mkdir(parents=True, exist_ok=True)
     cid = None
     try:
-        with tempfile.TemporaryDirectory(dir=args.output.parent, prefix=f'.{args.system}-base-') as temp:
+        with tempfile.TemporaryDirectory(dir=args.output.parent, prefix='.alpine-base-') as temp:
             work = Path(temp)
             if args.native:
-                root, image = native_root(work, args.arch, args.system)
+                root, image = native_root(work, args.arch)
                 command = ['tar', '--numeric-owner', '--one-file-system', '-C', str(root), '-cf', '-', '.']
-            elif spec.get('privileged'):
-                # The pinned image runs the recipe and hands only the root it made out, as a tar on
-                # stdout (the recipe's own output goes to stderr). Its mounts stay in the container.
-                image = pinned(recipe)
-                script = ('exec 3>&1 1>&2\n' + (recipe / 'install-base').read_text() +
-                          f'\ntar --numeric-owner --one-file-system -C {spec["root"]} -cf - . >&3\n')
-                command = ['podman', 'run', '--rm', '--privileged', image, '/bin/sh', '-ec', script]
             else:
                 tag = 'localhost/orchard-minimal-alpine:3.24.3' + ('' if args.arch == 'aarch64' else '-' + args.arch)
                 subprocess.run(['podman', 'build', '-t', tag, '-f', str(recipe / 'Containerfile'), str(recipe)], check=True)
@@ -158,10 +126,10 @@ def main():
             path = work / 'base.tar.gz'
             export(command, path)
             record = {'bytes': path.stat().st_size, 'sha256': sha(path), 'container_image': image,
-                      'architecture': args.arch, 'system': args.system,
+                      'architecture': args.arch,
                       'containerfile_sha256': sha(recipe / 'Containerfile'),
                       'install_recipe_sha256': sha(recipe / 'install-base'),
-                      'base': spec['base']}
+                      'base': target['base']}
             os.rename(path, args.output)
             receipt.write_text(json.dumps(record, indent=2) + '\n')
     finally:

@@ -4,23 +4,6 @@ A small Alpine-based Linux image for Apple devices, demonstrating the Orchard re
 
 A release is only the system: one root image per architecture. The installer takes everything else (kernel, device trees, modules, install tools, loaders) from the build of orchard you choose, and installs the kernel as the Alpine package `linux-orchard-PLATFORM` from [OrchardLinux's package repository](https://github.com/OrchardLinux/packages), which the root lists in `/etc/apk/repositories`; the installed system keeps getting kernel updates from there. 64-bit devices take the arm64 root, Apple's 32-bit devices (apple-armv7) an armv7 root of the same system. How well a device works is orchard's device data, which the installer shows; today the iPad 6 Wi-Fi (`iPad7,5`, J71b) is supported, the others are experimental. Boot is tethered and requires a host computer. The installer sets the password of its one user, `tablet`; the console on tty1 and the USB serial console take it.
 
-## Minimal Debian
-
-The repository builds a second system beside it: Minimal Debian, Debian 13 "trixie" from
-Debian's own packages and mirrors (built with mmdebstrap, merged `/usr`, systemd), no fork,
-in the same role as Minimal Alpine: a headless base system, only its root. The installer
-installs orchard's kernel as the Debian package `linux-orchard-PLATFORM` with `dpkg -i`
-(release.toml `base = "dpkg"`); the root lists Orchard's apt repository in
-`/etc/apt/sources.list.d/orchard.sources`, so `apt` keeps the kernel updated. Every boot
-brings up a login on the USB serial console (`serial-getty@ttyGS0`), Debian's OpenSSH (keys
-only) and the USB network (systemd-networkd: 172.16.42.1, DHCP hands out .2). The one user is
-`tablet`, in the `sudo` group; the installer sets its password. It installs to `/debian` by
-default and is published as its own release (`debian-vX.Y.Z`). 64-bit devices only so far.
-
-```sh
-MINIMAL_SYSTEM=debian orchard build   # or tools/build.py --system debian
-```
-
 ## Local development
 
 This repository is a distribution on top of
