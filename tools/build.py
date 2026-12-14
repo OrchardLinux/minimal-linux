@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""orchard build's entry (orchard.toml [release]): the artwork and Alpine base, then the release.
+"""orchard build's entry (orchard.toml [release]): a system's base (and artwork), then its release.
 
 orchard runs it as `tools/build.py --version VERSION --output DIRECTORY
-[--platform NAME ... | --platform all] [--arch aarch64|armv7]` in this checkout. A release is only
+[--platform NAME ... | --platform all] [--arch aarch64|armv7] [--system alpine|debian]` in this
+checkout. The system is Minimal Alpine unless --system or MINIMAL_SYSTEM in the environment names another
+(`MINIMAL_SYSTEM=debian orchard build`): Minimal Debian, Debian 13 built by mmdebstrap (build_debian.py),
+aarch64 only for now. A release is only
 its root, of one architecture: the selected platforms' (apple-armv7: armv7), else --arch, else
 aarch64; the platforms choose nothing else. The installer takes the kernel, boards, loaders and
 install tools from the orchard build the user chooses. The artwork and base land in
@@ -14,6 +17,7 @@ runs the orchard command. The release itself is always assembled anew.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -26,8 +30,12 @@ import snapshot  # noqa: E402  orchard's snapshot and commands; none of its Pyth
 INPUTS = {
     'base': ['build_base.py', 'system/Containerfile', 'system/install-base'],
     'base-armv7': ['build_base.py', 'system/armv7/Containerfile', 'system/armv7/install-base'],
+    'base-debian': ['build_base.py', 'system/debian/Containerfile', 'system/debian/install-base'],
     'artwork': ['boot/build-artwork.py', 'boot/generate-logo.py', 'boot/splash.py', 'boot/artwork'],
 }
+
+# The systems this repository builds.
+SYSTEMS = ('alpine', 'debian')
 
 
 def python(*argv):
@@ -44,10 +52,14 @@ def main():
                         "root's architecture")
     parser.add_argument('--arch', choices=sorted(set(snapshot.ARCHITECTURES.values())),
                         help="the root's architecture (default: the selected platforms', else aarch64)")
+    parser.add_argument('--system', choices=SYSTEMS, default=os.environ.get('MINIMAL_SYSTEM') or 'alpine',
+                        help='the system to build (default: MINIMAL_SYSTEM from the environment, else alpine)')
     parser.add_argument('--orchard', type=Path, help='orchard snapshot (default: ORCHARD_CHECKOUT, then .orchard)')
     parser.add_argument('--inputs', type=Path, help="orchard's parts, as orchard.inputs writes them (orchard build "
                         'hands them over)')
     args = parser.parse_args()
+    if args.system not in SYSTEMS:
+        parser.error(f'unknown system {args.system}; this repository builds {", ".join(SYSTEMS)}')
     orchard = snapshot.root(args.orchard)
     if args.inputs is None or not args.inputs.is_file():
         parser.error("Give orchard's static tools as --inputs FILE: orchard build hands them over; by hand, write "
@@ -70,6 +82,18 @@ def main():
     if (document.get('architecture') == 'arm') != (arch == 'armv7'):
         parser.error(f'{resolved} holds the parts of another root architecture than {arch}')
 
+    if args.system == 'debian':
+        if arch != 'aarch64':
+            # armhf needs its packages' scripts run on ARMv7 (emulation or an AArch32-capable
+            # builder); Minimal Alpine's armv7 trick of running none of them does not carry over.
+            parser.error(f'Minimal Debian is built for aarch64 only so far, not {arch}')
+        base = snapshot.component('base-debian', INPUTS['base-debian'],
+                                  lambda path, work: python('build_base.py', '--system', 'debian', '--output', path),
+                                  artifact='base.tar.gz')
+        python('build_debian.py', '--arch', arch, '--base', base, '--base-receipt', base.with_name(base.name + '.json'),
+               '--orchard', orchard, '--version', args.version, '--output', args.output)
+        python('audit.py', args.output, '--orchard', orchard)
+        return
     if arch == 'aarch64':
         base = snapshot.component('base', INPUTS['base'],
                                   lambda path, work: python('build_base.py', '--output', path), artifact='base.tar.gz')

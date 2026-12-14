@@ -1,0 +1,14 @@
+[Unit]
+Description=Say the system is ready (/run/orchard-ready) once SSH, the USB network and serial console are up
+Requires=orchard-platform.service
+Wants=ssh.service systemd-networkd.service orchard-splash.service
+After=orchard-platform.service orchard-splash.service ssh.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/minimal-debian-ready
+ExecStop=/bin/rm -f /run/orchard-ready
+
+[Install]
+WantedBy=multi-user.target

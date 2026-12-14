@@ -4,7 +4,8 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = [["build.yml","assets","minimal-linux-build.sigstore.jsonl","minimal-release-assets","draft"]]
+CASES = [["build.yml", "assets", "minimal-linux-build.sigstore.jsonl", "minimal-release-assets", "draft"],
+         ["build.yml", "debian", "minimal-debian-build.sigstore.jsonl", "minimal-debian-release-assets", "debian-draft"]]
 GUARD = "if: toJSON(github.event.repository.private) == 'false'"
 ACTION = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
 
@@ -31,7 +32,8 @@ class WorkflowAttestation(unittest.TestCase):
                 body = job(text, signer)
                 for scope in ('id-token', 'attestations', 'artifact-metadata'):
                     permission = scope + ': write'
-                    self.assertEqual(text.count(permission), 1)
+                    # One signing job per release, nothing else.
+                    self.assertEqual(text.count(permission), sum(case[0] == filename for case in CASES))
                     self.assertIn(permission, body)
                 self.assertIn('contents: read', body)
                 self.assertNotIn('contents: write', body)
