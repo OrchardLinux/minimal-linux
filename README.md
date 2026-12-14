@@ -18,8 +18,14 @@ iwctl station wlan0 connect "NETWORK NAME"   # asks for the passphrase
 ```
 
 `wlan0` is the usual name; `iwctl station list` shows yours. iwd remembers the network and
-connects again on every boot. Then `apk update && apk upgrade`, as root, brings Alpine's
-updates and Orchard's kernel.
+connects again on every boot. Then update the system, with your password:
+
+```sh
+doas apk update && doas apk upgrade   # Alpine's updates and Orchard's kernel
+```
+
+Root stays locked: `tablet` acts as root with doas, Alpine's own tool, as a member of
+`wheel` (`/etc/doas.d/orchard.conf`: `permit persist :wheel`).
 
 ## Local development
 

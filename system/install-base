@@ -4,7 +4,7 @@ set -eu
 # apk upgrade, which brings Orchard's kernel. It sets up the address, route and DNS itself
 # (overlay/etc/iwd/main.conf) and writes DNS through openresolv's resolvconf.
 apk add --no-cache openrc python3 bash kmod util-linux e2fsprogs e2fsprogs-extra dosfstools openssh-client-default merge-usr \
-  shadow openssl iwd iwd-openrc dbus dbus-openrc openresolv
+  shadow openssl iwd iwd-openrc dbus dbus-openrc openresolv doas
 # OpenRC's fsck service (boot runlevel, build.py) checks /boot, the FAT
 # boot partition (fstab pass 2), which clears its dirty bit after an unclean
 # shutdown. A check that cannot repair logs and lets the boot go on, so USB
@@ -12,8 +12,8 @@ apk add --no-cache openrc python3 bash kmod util-linux e2fsprogs e2fsprogs-extra
 test -e /etc/conf.d/fsck
 printf '\n# Keep booting when errors remain: USB serial and SSH stay reachable.\nfsck_abort_on_errors="NO"\n' >> /etc/conf.d/fsck
 # The one regular user; orchard's installer sets its password (chpasswd). netdev: iwd lets the
-# group's users run iwctl.
-useradd --create-home --uid 1000 --user-group --groups netdev --shell /bin/bash tablet
+# group's users run iwctl; wheel: doas lets them act as root (overlay/etc/doas.d/orchard.conf).
+useradd --create-home --uid 1000 --user-group --groups netdev,wheel --shell /bin/bash tablet
 merge-usr --dryrun
 merge-usr
 apk del merge-usr
@@ -31,6 +31,7 @@ test "$(readlink /bin)" = usr/bin
 test "$(readlink /sbin)" = usr/sbin
 test -x /usr/sbin/resize2fs  # the install finish step grows the root
 test -x /usr/sbin/fsck -a -x /usr/sbin/fsck.vfat -a -e /etc/init.d/fsck  # the boot check of /boot
+test -u /usr/bin/doas -a -e /etc/doas.conf
 test -x /usr/libexec/iwd -a -x /usr/bin/iwctl -a -e /etc/init.d/iwd -a -e /etc/init.d/dbus -a -x /usr/sbin/resolvconf
 grep -q '^messagebus:' /etc/passwd
 test ! -e /usr/lib/systemd/systemd
