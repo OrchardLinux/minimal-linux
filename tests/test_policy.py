@@ -109,5 +109,17 @@ class Composition(unittest.TestCase):
             self.assertIn(name, source)
 
 
+
+class Buttons(unittest.TestCase):
+    def test_the_buttons_are_the_platform_layers_service_not_a_copy(self):
+        self.assertEqual(policy.BUTTONS, '/usr/lib/orchard/orchard-buttons')
+        self.assertEqual(policy.BUTTONS_SCRIPT, '/usr/lib/orchard/openrc/orchard-buttons')
+        self.assertIn("'etc/init.d/orchard-buttons'", (HERE / 'build.py').read_text())
+        self.assertIn("'/usr/lib/orchard/openrc/orchard-buttons'", (HERE / 'build.py').read_text())
+        self.assertIn('orchard-buttons', policy.SERVICES)
+        self.assertFalse(list((HERE / 'system/overlay').rglob('minimal-buttons')))
+        self.assertFalse((HERE / 'system/overlay/etc/init.d/orchard-buttons').exists())
+
+
 if __name__ == '__main__':
     unittest.main()

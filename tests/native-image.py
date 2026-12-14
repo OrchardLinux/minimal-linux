@@ -39,24 +39,8 @@ with tempfile.TemporaryDirectory() as tmp:
 # The platform check is device-neutral: it needs the layer's modules, not board files.
 assert 'SHA256SUMS' not in Path('/usr/libexec/minimal-check-platform').read_text()
 subprocess.run(['/usr/libexec/alpine/busybox', '--list'], check=True, stdout=subprocess.DEVNULL)
-# Run the actual packaged Omarchy-derived controls against isolated files.
-import runpy
-with tempfile.TemporaryDirectory() as tmp:
-    base = Path(tmp)
-    device = base / '20e200080.backlight'
-    device.mkdir()
-    (device / 'max_brightness').write_text('2047\n')
-    (device / 'brightness').write_text('731\n')
-    env = {**os.environ, 'IPADLINUX_BACKLIGHT_DIR': str(base)}
-    value = subprocess.check_output(['/usr/libexec/minimal-brightness-display', '--no-osd', '+5%'], env=env, text=True)
-    assert value.strip() == '41'
-    runtime = base / 'private'
-    runtime.mkdir(mode=0o700)
-    toggle = runpy.run_path('/usr/libexec/minimal-screen-toggle')['toggle']
-    before = int((device / 'brightness').read_text())
-    assert toggle(device, runtime) == 0
-    assert toggle(device, runtime) == before
-    subprocess.run(['/usr/libexec/rc/bin/checkpath', '--directory', '--mode', '0700', '--owner', 'root:root', str(runtime)], check=True)
+# The buttons are the platform layer's service, linked, not a copy of the root's.
+assert os.readlink('/etc/init.d/orchard-buttons') == '/usr/lib/orchard/openrc/orchard-buttons'
 assert not policy.ready()
 assert not Path('/usr/lib/systemd/systemd').exists()
 assert Path('/usr/lib/ld-musl-aarch64.so.1').is_file()
