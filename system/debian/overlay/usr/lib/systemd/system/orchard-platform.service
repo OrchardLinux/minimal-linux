@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the hardware and the installed kernel package (/run/orchard-platform.log)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/libexec/minimal-check-platform > /run/orchard-platform.log 2>&1'
+
+[Install]
+WantedBy=multi-user.target
