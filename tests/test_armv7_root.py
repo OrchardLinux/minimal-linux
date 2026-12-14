@@ -144,6 +144,13 @@ class Root(unittest.TestCase):
                 copied = archive.extractfile('usr/libexec/minimal-linux/busybox').read()
             self.assertEqual(copied, elf('armv7'))
             self.assertNotIn('usr/sbin/dropbear', names, "orchard's arm64 dropbear stays out")
+            # Wi-Fi on every boot: Alpine's iwd service (with dbus, which it needs) and iwd's own
+            # network configuration.
+            for service in ('dbus', 'iwd'):
+                self.assertIn('etc/runlevels/default/' + service, names)
+            conf = build.overlay()['etc/iwd/main.conf'][0].decode().splitlines()
+            self.assertIn('EnableNetworkConfiguration=true', conf)
+            self.assertIn('NameResolvingService=resolvconf', conf)
 
     def test_an_arm64_base_is_refused_for_an_armv7_root(self):
         with tempfile.TemporaryDirectory() as directory:

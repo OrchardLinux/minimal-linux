@@ -106,6 +106,17 @@ def audit(directory):
                  'usr/sbin/fsck.vfat', 'etc/init.d/fsck', 'etc/runlevels/boot/fsck',
                  'etc/init.d/orchard-splash', 'etc/orchard/udhcpd.conf'):
         assert name in entries, name
+    # Wi-Fi, the way to the internet and to the kernel's updates: iwd on every boot (it needs dbus),
+    # which sets up the address, route and DNS itself and writes DNS through openresolv.
+    for name in ('usr/libexec/iwd', 'usr/bin/iwctl', 'usr/sbin/resolvconf', 'etc/init.d/iwd', 'etc/init.d/dbus'):
+        assert name in entries, name
+    for service in ('dbus', 'iwd'):
+        assert entries['etc/runlevels/default/' + service][2] == '/etc/init.d/' + service, service
+    iwd = entries['etc/iwd/main.conf'][0].decode().splitlines()
+    assert 'EnableNetworkConfiguration=true' in iwd and 'NameResolvingService=resolvconf' in iwd
+    assert any(line.startswith('messagebus:') for line in entries['etc/passwd'][0].decode().splitlines())
+    groups = {row.split(':')[0]: row.split(':')[3].split(',') for row in entries['etc/group'][0].decode().splitlines()}
+    assert 'tablet' in groups['netdev'], 'the user runs iwctl'
     assert json.loads(entries['etc/orchard/release.json'][0])['release'] == record['release']
     assert 'usr/libexec/minimal-linux/image_policy.py' in entries
     users = [line.split(':') for line in entries['etc/passwd'][0].decode().splitlines()]

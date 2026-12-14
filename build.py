@@ -141,8 +141,9 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
                 member = tarfile.TarInfo(name)
                 member.mode, member.size = mode, len(data)
                 add(member, data)
+            # iwd (Wi-Fi, Alpine's service) needs dbus; neither holds up the others.
             for service in ('orchard-platform', 'orchard-usb', 'orchard-ssh', 'orchard-buttons',
-                            'orchard-splash', 'orchard-ready'):
+                            'orchard-splash', 'orchard-ready', 'dbus', 'iwd'):
                 name = 'etc/runlevels/default/' + service
                 parents(name)
                 member = tarfile.TarInfo(name)
