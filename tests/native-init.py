@@ -29,7 +29,7 @@ cid = subprocess.check_output(['podman', 'create', '--network', 'none', '--cap-a
 try:
     subprocess.run(['podman', 'start', cid], check=True, stdout=subprocess.DEVNULL)
     end = time.monotonic() + 15
-    check = "from pathlib import Path; assert Path('/run/openrc/started/orchard-ssh').exists(); assert Path('/run/openrc/started/orchard-usb').exists(); assert Path('/run/orchard-platform.log').exists(); p=Path('/proc')/Path('/run/orchard-usb.pid').read_text().strip(); assert str((p/'exe').readlink()) == '/usr/libexec/minimal-linux/busybox'; assert any(line.split()[1].endswith(':0043') for line in Path('/proc/net/udp').read_text().splitlines()[1:])"
+    check = "from pathlib import Path; assert Path('/run/openrc/started/orchard-ssh').exists(); assert Path('/run/openrc/started/orchard-usb').exists(); assert Path('/run/orchard-platform.log').exists(); p=Path('/proc')/Path('/run/orchard-usb.pid').read_text().strip(); assert str((p/'exe').readlink()) == '/usr/libexec/alpine/busybox'; assert any(line.split()[1].endswith(':0043') for line in Path('/proc/net/udp').read_text().splitlines()[1:])"
     while True:
         probe = subprocess.run(['podman', 'exec', cid, '/usr/bin/python3', '-c', check], capture_output=True)
         if probe.returncode == 0:
@@ -45,7 +45,7 @@ assert Path('/proc/1/cmdline').read_bytes().split(b'\0')[0] in (b'/sbin/init', b
 assert subprocess.run(['/usr/libexec/minimal-check-platform'], capture_output=True).returncode != 0
 status=json.loads(subprocess.check_output(['/usr/bin/orchard-device','status']))['result']
 assert status['ready'] is False
-assert not Path('/run/minimal-linux-ready.json').exists()
+assert not Path('/run/alpine-ready.json').exists()
 assert not Path('/run/openrc/started/orchard-ready').exists()
 print(json.dumps({'busybox_pid1':True,'openrc_booted':True,'diagnostics_started':True,
  'dhcp_started':True,'dhcp_process_alive_and_udp67_bound':True,'hardware_gate_failed_as_expected':True,'ready':False,

@@ -41,7 +41,7 @@ def toggle(device, runtime):
 def main():
     # Keep physical output selection device-owned; never toggle unrelated displays.
     device = Path('/sys/class/backlight/20e200080.backlight')
-    runtime = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/minimal-linux'))
+    runtime = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/alpine'))
     toggle(device, runtime)
 
 

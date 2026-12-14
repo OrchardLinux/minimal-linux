@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, '/usr/libexec/minimal-linux')
+sys.path.insert(0, '/usr/libexec/alpine')
 import image_policy as policy
 
 end = time.monotonic() + 15

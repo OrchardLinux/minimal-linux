@@ -61,9 +61,9 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
     if receipt.get('architecture', 'aarch64') != arch:
         raise ValueError(f'The Alpine base is {receipt.get("architecture", "aarch64")}, not {arch}')
     additions = overlay()
-    additions['usr/libexec/minimal-linux/image_policy.py'] = (POLICY.read_bytes(), 0o644)
+    additions['usr/libexec/alpine/image_policy.py'] = (POLICY.read_bytes(), 0o644)
     if arch == 'aarch64':
-        for source, target in (('busybox', 'usr/libexec/minimal-linux/busybox'),
+        for source, target in (('busybox', 'usr/libexec/alpine/busybox'),
                                ('dropbear', 'usr/sbin/dropbear'), ('dropbearkey', 'usr/bin/dropbearkey')):
             additions[target] = (components[source].read_bytes(), 0o755)
     copied = {}  # an armv7 root's udhcpd BusyBox: Alpine's, copied from the base below
@@ -119,7 +119,7 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
                         member.mode = 0o700
                     data = source.extractfile(member).read() if member.isfile() else None
                     if arch != 'aarch64' and name == ARMV7_BUSYBOX:
-                        copied['usr/libexec/minimal-linux/busybox'] = (data, 0o755)
+                        copied['usr/libexec/alpine/busybox'] = (data, 0o755)
                     add(member, data)
 
             def parents(name):
@@ -203,7 +203,7 @@ def manifests(output, version, root, arch='aarch64'):
     ROOT is orchard.image.root_image's table. Platforms, install tools and loaders are not in it: the
     installer takes them from the orchard build the user chooses.
     """
-    document = ('schema = 2\nkind = "orchard.install"\ndistro = "minimal-linux"\n'
+    document = ('schema = 2\nkind = "orchard.install"\ndistro = "alpine"\n'
                 'name = "Minimal Alpine"\nversion = ' + json.dumps(version) + '\n'
                 'architecture = ' + json.dumps(arch) + '\n')
     # The one regular user gets its password at install; no lock screen, so no PIN.
@@ -220,7 +220,7 @@ def manifests(output, version, root, arch='aarch64'):
         document += table('logo', receipt(output / 'logo.bin'))  # the Alpine mark, drawn by orchard's m1n1
     path = output / 'release.toml'
     path.write_text(document)
-    (output / 'index.toml').write_text('schema = 2\nkind = "orchard.index"\ndistro = "minimal-linux"\n'
+    (output / 'index.toml').write_text('schema = 2\nkind = "orchard.index"\ndistro = "alpine"\n'
                                        + table('release', receipt(path)))
     return path
 
@@ -249,7 +249,7 @@ def main():
         manifests(output, args.version, root, args.arch)
         public_inputs = {**inputs, 'files': {name: {k: v for k, v in row.items() if k != 'path'}
                                              for name, row in inputs['files'].items()}}
-        (output / 'build-receipt.json').write_text(json.dumps({'distro': 'minimal-linux',
+        (output / 'build-receipt.json').write_text(json.dumps({'distro': 'alpine',
             'version': args.version, 'architecture': args.arch, 'orchard': orchard_revision(orchard),
             'base': json.loads(args.base_receipt.read_text()), 'inputs': public_inputs,
             'physical_device_operations_performed': False, 'hardware_validated': False}, indent=2) + '\n')

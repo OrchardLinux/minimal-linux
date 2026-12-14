@@ -51,7 +51,7 @@ def check_elf_pages(data):
 
 def audit(directory):
     manifest = tomllib.loads((directory / 'release.toml').read_text())
-    assert manifest['schema'] == 2 and manifest['distro'] == 'minimal-linux'
+    assert manifest['schema'] == 2 and manifest['distro'] == 'alpine'
     record = json.loads((directory / 'rootfs.json').read_text())
     arch = record.get('architecture', 'aarch64')
     rootfile = directory / 'rootfs.tar.gz'
@@ -103,7 +103,7 @@ def audit(directory):
     assert 'usr/share/orchard/splash' in entries, 'the boot splash for orchard launch'
     # resize2fs and python3: what the install finish step runs in the root.
     for name in ('usr/sbin/resize2fs', 'usr/bin/python3',
-                 'usr/sbin/dropbear', 'usr/libexec/minimal-linux/busybox', 'etc/init.d/orchard-ssh', 'etc/init.d/orchard-usb',
+                 'usr/sbin/dropbear', 'usr/libexec/alpine/busybox', 'etc/init.d/orchard-ssh', 'etc/init.d/orchard-usb',
                  'etc/runlevels/default/orchard-ssh', 'etc/runlevels/default/orchard-usb',
                  'usr/sbin/fsck.vfat', 'etc/init.d/fsck', 'etc/runlevels/boot/fsck',
                  'etc/init.d/orchard-splash', 'etc/orchard/udhcpd.conf'):
@@ -124,7 +124,7 @@ def audit(directory):
     assert entries['etc/doas.d/orchard.conf'][0] == b'permit persist :wheel\n'
     assert 'tablet' in groups['wheel'], 'the user runs doas'
     assert json.loads(entries['etc/orchard/release.json'][0])['release'] == record['release']
-    assert 'usr/libexec/minimal-linux/image_policy.py' in entries
+    assert 'usr/libexec/alpine/image_policy.py' in entries
     users = [line.split(':') for line in entries['etc/passwd'][0].decode().splitlines()]
     assert [row[0] for row in users if 1000 <= int(row[2]) < 60000] == ['tablet']
     return {'architecture': arch, 'elf_files': elf_files,

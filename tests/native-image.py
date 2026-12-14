@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, '/usr/libexec/minimal-linux')
+sys.path.insert(0, '/usr/libexec/alpine')
 from archive import extract
 import image_policy as policy
 
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The platform check is device-neutral: it needs the layer's modules, not board files.
 assert 'SHA256SUMS' not in Path('/usr/libexec/minimal-check-platform').read_text()
-subprocess.run(['/usr/libexec/minimal-linux/busybox', '--list'], check=True, stdout=subprocess.DEVNULL)
+subprocess.run(['/usr/libexec/alpine/busybox', '--list'], check=True, stdout=subprocess.DEVNULL)
 # Run the actual packaged Omarchy-derived controls against isolated files.
 import runpy
 with tempfile.TemporaryDirectory() as tmp:
@@ -85,7 +85,7 @@ wrong = list(ssh)
 wrong[wrong.index('-i') + 1] = '/tmp/unauthorized'
 assert subprocess.run([*wrong, 'true'], capture_output=True).returncode != 0
 usb = Path('/proc') / Path('/run/orchard-usb.pid').read_text().strip()
-assert str((usb / 'exe').readlink()) == '/usr/libexec/minimal-linux/busybox'
+assert str((usb / 'exe').readlink()) == '/usr/libexec/alpine/busybox'
 assert any(line.split()[1].endswith(':0043') for line in Path('/proc/net/udp').read_text().splitlines()[1:])
 # Real hardware verification must fail in this container, never manufacture ready.
 platform = subprocess.run(['rc-service', 'orchard-platform', 'start'], capture_output=True)
