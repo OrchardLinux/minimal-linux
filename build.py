@@ -167,10 +167,15 @@ def root_archive(base, base_receipt, components, output, version, hardware, arch
                 add(member)
             for level in ('sysinit', 'boot', 'shutdown'):
                 parents('etc/runlevels/' + level + '/placeholder')
-            # Standard OpenRC cgroup setup only; no stock device/driver reprobe.
-            member = tarfile.TarInfo('etc/runlevels/sysinit/cgroups')
-            member.type, member.mode, member.linkname = tarfile.SYMTYPE, 0o777, '/etc/init.d/cgroups'
-            add(member)
+            # OpenRC's cgroup setup, and Alpine's udev (setup-devd udev): udev loads the driver
+            # module of every device the kernel finds, at boot (udev-trigger) and later, and
+            # applies the platform layer's udev rules. The initrd loads only storage and USB, so
+            # without it touch, Wi-Fi, Bluetooth and sound have no driver. udev-settle is left
+            # out: nothing waits for every driver, so USB serial and SSH come up at once.
+            for service in ('cgroups', 'udev', 'udev-trigger'):
+                member = tarfile.TarInfo('etc/runlevels/sysinit/' + service)
+                member.type, member.mode, member.linkname = tarfile.SYMTYPE, 0o777, '/etc/init.d/' + service
+                add(member)
             # Alpine's stock check of the fstab filesystems (rc-update add fsck boot): /boot, whose
             # FAT dirty bit an unclean shutdown leaves set until fsck.fat clears it.
             member = tarfile.TarInfo('etc/runlevels/boot/fsck')

@@ -157,6 +157,9 @@ class Root(unittest.TestCase):
             for service in ('dbus', 'iwd', 'bluetooth', 'orchard-keyboard'):
                 self.assertIn('etc/runlevels/default/' + service, names)
             self.assertIn('etc/init.d/orchard-keyboard', names)
+            # Drivers: Alpine's udev loads each device's module at boot and later.
+            for service in ('udev', 'udev-trigger'):
+                self.assertIn('etc/runlevels/sysinit/' + service, names)
             conf = build.overlay()['etc/iwd/main.conf'][0].decode().splitlines()
             self.assertIn('EnableNetworkConfiguration=true', conf)
             self.assertIn('NameResolvingService=resolvconf', conf)
