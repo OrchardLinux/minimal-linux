@@ -114,6 +114,11 @@ def audit(directory):
         assert name in entries, name
     for service in ('dbus', 'iwd'):
         assert entries['etc/runlevels/default/' + service][2] == '/etc/init.d/' + service, service
+    # Drivers: Alpine's udev loads every device's driver module and applies orchard's udev rules.
+    for name in ('usr/sbin/udevd', 'usr/bin/udevadm', 'etc/init.d/udev', 'etc/init.d/udev-trigger'):
+        assert name in entries, name
+    for service in ('udev', 'udev-trigger'):
+        assert entries['etc/runlevels/sysinit/' + service][2] == '/etc/init.d/' + service, service
     # Keyboards: BlueZ on every boot (bluetoothctl for orchard-pair), and the console's touch
     # keyboard, orchard's platform service, whose OpenRC script the kernel package brings.
     for name in ('usr/lib/bluetooth/bluetoothd', 'usr/bin/bluetoothctl', 'etc/init.d/bluetooth'):
